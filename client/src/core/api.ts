@@ -27,6 +27,11 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     headers.set('Authorization', `Bearer ${token}`);
   }
 
+  const activeOrgId = localStorage.getItem('equilibra_org_id');
+  if (activeOrgId && !headers.has('X-Organization-Id')) {
+    headers.set('X-Organization-Id', activeOrgId);
+  }
+
   const response = await fetch(url, { ...options, headers, credentials: 'include' });
 
   if (response.status === 204) {

@@ -3,7 +3,7 @@ const path = require('node:path');
 const supabase = require('./supabaseClient');
 
 const directory = process.env.EQUILIBRA_DATA_DIR || path.join(__dirname, '..', '..', 'data');
-const files = Object.fromEntries(['accounts', 'members', 'groups', 'surveys', 'reports', 'invitations', 'responses', 'sessions', 'management', 'evidences'].map((name) => [name, path.join(directory, `${name}.json`)]));
+const files = Object.fromEntries(['accounts', 'organizations', 'members', 'groups', 'surveys', 'reports', 'invitations', 'responses', 'sessions', 'management', 'evidences'].map((name) => [name, path.join(directory, `${name}.json`)]));
 
 let memoryCache = null;
 
@@ -91,25 +91,27 @@ function rawWrite(name, value) {
 }
 
 function writeMany(changes) {
-  initializeStorage();
   for (const name of Object.keys(changes)) if (!files[name]) throw new Error('Coleção desconhecida.');
 
-  // Atualiza cache em memória se ativo
+  const prevSnapshot = {};
   if (memoryCache) {
     for (const [name, value] of Object.entries(changes)) {
+      prevSnapshot[name] = memoryCache[name] || [];
       memoryCache[name] = JSON.parse(JSON.stringify(value));
     }
   }
 
-  // Sincroniza assincronamente com o Supabase
+  // Modo PostgreSQL (Supabase): persiste apenas o diff com retry, sem gravar backups locais por request
   if (supabase.isEnabled()) {
     setImmediate(() => {
-      supabase.syncMany(changes).catch((err) => {
-        console.error('[Supabase] Erro na persistência assíncrona:', err.message);
+      supabase.syncManyDiff(prevSnapshot, changes).catch((err) => {
+        console.error('[Supabase] Erro na persistência incremental:', err.message);
       });
     });
+    return;
   }
 
+  initializeStorage();
   backup();
   const journal = path.join(directory, '.transaction.json');
   const temporary = `${journal}.${process.pid}.${Date.now()}-${Math.random().toString(36).slice(2, 7)}.tmp`;

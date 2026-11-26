@@ -3,19 +3,25 @@ const billing = require("../../integrations/mercadoPago");
 const { repo, storage, DomainError, ownerOnly } = require("./context");
 function createRouter() {
   const router = express.Router();
+  const billingAccount = (account) => ({
+    ...account,
+    id: account.billingAccountId || account.id,
+  });
   router.get("/billing", (req, res) => {
     ownerOnly(req);
+    const rootAccount = billingAccount(req.account);
     res.json({
       ...billing.config(),
       plans: billing.plans(),
-      subscriptions: repo.get(req.account.id).subscriptions,
+      subscriptions: repo.get(rootAccount.id).subscriptions,
     });
   });
   router.post("/billing/checkout", async (req, res) => {
     ownerOnly(req);
+    const rootAccount = billingAccount(req.account);
     const plan = billing.plans().find((row) => row.id === req.body.planId);
     if (!plan) throw new DomainError("Plano indisponível.");
-    const snapshot = repo.get(req.account.id).subscriptions;
+    const snapshot = repo.get(rootAccount.id).subscriptions;
     if (snapshot.some((row) => ["authorized", "creating"].includes(row.status)))
       throw new DomainError(
         "Já existe assinatura ativa ou checkout em criação.",
@@ -32,7 +38,7 @@ function createRouter() {
         409,
       );
     subscription = repo.transaction(
-      req.account,
+      rootAccount,
       "billing.checkout_requested",
       (data) => {
         const row = repo.create({ plan, status: "creating" });
@@ -45,7 +51,7 @@ function createRouter() {
       const url = billing.safeCheckoutUrl(external.init_point);
       if (!external.id || !url)
         throw new DomainError("Checkout retornou dados inválidos.", 502);
-      repo.transaction(req.account, "billing.checkout_created", (data) =>
+      repo.transaction(rootAccount, "billing.checkout_created", (data) =>
         Object.assign(repo.find(data.subscriptions, subscription.id), {
           providerId: external.id,
           checkoutUrl: url,
@@ -54,7 +60,7 @@ function createRouter() {
       );
       res.json({ url });
     } catch (error) {
-      repo.transaction(req.account, "billing.checkout_failed", (data) =>
+      repo.transaction(rootAccount, "billing.checkout_failed", (data) =>
         Object.assign(repo.find(data.subscriptions, subscription.id), {
           status: "failed",
         }),
@@ -64,8 +70,9 @@ function createRouter() {
   });
   router.post("/billing/:id/sync", async (req, res) => {
     ownerOnly(req);
+    const rootAccount = billingAccount(req.account);
     const local = repo.find(
-      repo.get(req.account.id).subscriptions,
+      repo.get(rootAccount.id).subscriptions,
       req.params.id,
     );
     if (!local.providerId)
@@ -75,7 +82,7 @@ function createRouter() {
     );
     validateSubscription(external, local);
     res.json(
-      repo.transaction(req.account, "billing.synchronized", (data) =>
+      repo.transaction(rootAccount, "billing.synchronized", (data) =>
         Object.assign(repo.find(data.subscriptions, local.id), {
           status: external.status,
           syncedAt: new Date().toISOString(),
@@ -85,8 +92,9 @@ function createRouter() {
   });
   router.post("/billing/:id/cancel", async (req, res) => {
     ownerOnly(req);
+    const rootAccount = billingAccount(req.account);
     const local = repo.find(
-      repo.get(req.account.id).subscriptions,
+      repo.get(rootAccount.id).subscriptions,
       req.params.id,
     );
     if (!local.providerId)
@@ -97,7 +105,7 @@ function createRouter() {
     );
     validateSubscription(external, local);
     res.json(
-      repo.transaction(req.account, "billing.cancelled", (data) =>
+      repo.transaction(rootAccount, "billing.cancelled", (data) =>
         Object.assign(repo.find(data.subscriptions, local.id), {
           status: external.status,
         }),

@@ -24,8 +24,34 @@ app.use((request, response, next) => {
 });
 const management = require('./routes/managementRoutes');
 const evidence = require('./routes/evidenceRoutes');
-// Webhook WhatsApp — público, sem autenticação de sessão (acesso por gateway externo)
-app.use('/api', require('./routes/whatsappRoutes'));
+
+// Rate limiter em memória para endpoints públicos sensíveis (auth, respond, recovery)
+const rateBuckets = new Map();
+function rateLimit(maxRequests, windowMs) {
+  return (req, res, next) => {
+    if (process.env.NODE_ENV === 'test' || process.execArgv.includes('--test')) return next();
+    const key = `${req.ip || 'unknown'}:${req.baseUrl || req.path.split('/').slice(0, 3).join('/')}`;
+    const now = Date.now();
+    const entry = rateBuckets.get(key);
+    if (!entry || now > entry.resetAt) {
+      rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+      return next();
+    }
+    entry.count += 1;
+    if (entry.count > maxRequests) {
+      return res.status(429).json({ error: 'Muitas tentativas. Aguarde alguns minutos e tente novamente.' });
+    }
+    next();
+  };
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of rateBuckets.entries()) if (now > v.resetAt) rateBuckets.delete(k);
+}, 60000).unref();
+
+app.use('/api/auth', rateLimit(30, 15 * 60 * 1000));
+app.use('/api/respond', rateLimit(600, 15 * 60 * 1000));
+app.use('/api/recovery', rateLimit(15, 15 * 60 * 1000));
 app.post('/api/billing/webhook', management.webhook);
 app.use('/api', require('./routes/recoveryRoutes'));
 app.use('/api/management', management.createRouter(api.protectedRoute));
@@ -41,7 +67,12 @@ if (fs.existsSync(clientDist)) {
 } else {
   console.warn('[Servidor] dist/client não encontrado — execute npm run build antes de iniciar em produção.');
 }
-app.get('/health', (_request, response) => response.json({ status: 'ok' }));
+app.get('/health', (_request, response) => {
+  const sync = storage.supabase?.isEnabled()
+    ? storage.supabase.getSyncStats()
+    : { mode: 'local_json' };
+  response.json({ status: 'ok', sync });
+});
 app.get('*path', (_request, response) => {
   if (fs.existsSync(distIndex)) {
     response.sendFile(distIndex);
@@ -68,39 +99,24 @@ async function startServer() {
   }
   try { runDataMigration(storage); } catch (e) { console.error('Aviso migração:', e.message); }
 if (require.main === module) {
-  process.on('uncaughtException', (error) => {
-    console.error('[FATAL] uncaughtException — servidor continuando:', error.message);
-  });
-  process.on('unhandledRejection', (reason) => {
-    console.error('[FATAL] unhandledRejection — servidor continuando:', reason);
-  });
+  let serverInstance = null;
+  const shutdown = (label, err) => {
+    console.error(`[FATAL] ${label}:`, err);
+    if (serverInstance) {
+      serverInstance.close(() => process.exit(1));
+      setTimeout(() => process.exit(1), 5000).unref();
+    } else {
+      process.exit(1);
+    }
+  };
+  process.on('uncaughtException', (error) => shutdown('uncaughtException', error));
+  process.on('unhandledRejection', (reason) => shutdown('unhandledRejection', reason));
+
   const scheduler = require('./services/scheduler');
-  app.listen(port, () => {
+  serverInstance = app.listen(port, () => {
     console.log(`Equilibra: http://localhost:${port}`);
     const run = () => { try { scheduler.tick(); } catch (error) { console.error('Agendador indisponÃ­vel:', error.name); } };
     run(); setInterval(run, 60000).unref();
-
-    // Retoma silenciosamente conexões do WhatsApp previamente autenticadas pelos administradores
-    if (process.env.WA_DISABLE_DIRECT !== 'true') {
-      try {
-        const { resumeExistingSessions } = require('./services/whatsappLocalClient');
-        if (resumeExistingSessions) resumeExistingSessions();
-      } catch (err) {
-        console.error('[WhatsApp] Cliente local indisponível:', err.message);
-      }
-    }
-
-    // Keep-alive para Render: evita que a instância hiberne e desconecte o WebSocket do WhatsApp
-    const renderExternalUrl = process.env.RENDER_EXTERNAL_URL || (process.env.NODE_ENV === 'production' ? 'https://equilibra-app.onrender.com' : null);
-    if (renderExternalUrl) {
-      const pingInterval = 8 * 60 * 1000;
-      setInterval(async () => {
-        try {
-          await fetch(renderExternalUrl + '/health', { signal: AbortSignal.timeout(10000) });
-        } catch { }
-      }, pingInterval).unref();
-      console.log('[KeepAlive] Ativo para manter o bot WhatsApp escutando em tempo real: ' + renderExternalUrl);
-    }
   });
 }
 }

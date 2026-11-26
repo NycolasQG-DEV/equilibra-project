@@ -3,11 +3,13 @@ import { post } from '../core/api';
 import type { Account } from '../../../types';
 
 interface AuthViewProps {
+  initialMode?: 'login' | 'register';
+  onBack?: () => void;
   onLogin: (account: Account & { token?: string }) => void;
 }
 
-export const AuthView: React.FC<AuthViewProps> = ({ onLogin }) => {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+export const AuthView: React.FC<AuthViewProps> = ({ initialMode = 'login', onBack, onLogin }) => {
+  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -167,8 +169,13 @@ export const AuthView: React.FC<AuthViewProps> = ({ onLogin }) => {
           </form>
 
           {/* Aviso de Sigilo */}
-          <div className="pt-2 border-t border-border text-[11px] color-text-muted text-center">
+          <div className="pt-2 border-t border-border text-[11px] color-text-muted text-center space-y-2">
             <p className="m-0">Ambiente seguro com sigilo e respostas 100% anônimas.</p>
+            {onBack && (
+              <button type="button" className="btn btn-ghost btn-xs" onClick={onBack}>
+                <i className="fa-solid fa-arrow-left mr-1" aria-hidden="true" /> Voltar para o início
+              </button>
+            )}
           </div>
         </div>
       </div>

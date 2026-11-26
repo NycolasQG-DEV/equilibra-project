@@ -5,7 +5,7 @@ services:
   - type: web
     name: equilibra-app
     runtime: node
-    plan: free
+    plan: starter
     buildCommand: npm install && npm run build
     startCommand: npm start
     healthCheckPath: /health
@@ -15,24 +15,26 @@ services:
       - key: PORT
         value: 10000
       - key: BILLING_ENFORCE
-        value: false
-      - key: LOCAL_PLAN
-        value: avancado
+        value: "true"
+      - key: MERCADOPAGO_MODE
+        value: production
       # Preencha no painel do Render em Settings > Environment:
+      - key: APP_URL
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
       - key: GROQ_API_KEY
         sync: false
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false   # você digita no painel — nunca vai para o git
-      # Opcional: chave de criptografia de dados (32 bytes em base64)
-      # - key: EQUILIBRA_DATA_KEY
-      #   sync: false
-      # WhatsApp Gateway REST (Opcional - Evolution API ou Z-API):
-      - key: WA_GATEWAY_URL
         sync: false
-      - key: WA_GATEWAY_KEY
+      - key: MERCADOPAGO_ACCESS_TOKEN
         sync: false
-      - key: WA_INSTANCE_NAME
-        value: equilibra
+      - key: MERCADOPAGO_WEBHOOK_SECRET
+        sync: false
+      - key: EQUILIBRA_DATA_KEY
+        sync: false
 

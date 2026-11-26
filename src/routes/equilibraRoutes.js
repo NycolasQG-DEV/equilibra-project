@@ -57,14 +57,26 @@ function currentAccount(req) {
   const session = read('sessions').find((item) => item.tokenHash === hash(token) && item.expiresAt > Date.now());
   const actor = session && read('accounts').find((item) => item.id === session.accountId && !item.disabled);
   if (!actor) return null;
-  const organization = read('accounts').find(item => item.id === (actor.organizationId || actor.id));
+  const rootId = actor.organizationId || actor.id;
+  const organization = read('accounts').find(item => item.id === rootId);
   if (!organization || organization.disabled) return null;
+
+  const requestedOrgId = clean((typeof req.get === 'function' ? req.get('x-organization-id') : req.headers?.['x-organization-id']) || '', 80);
+  let activeOrg = null;
+  if (requestedOrgId && requestedOrgId !== rootId) {
+    activeOrg = read('organizations').find(
+      (item) => item.id === requestedOrgId && item.ownerAccountId === rootId && !item.disabled
+    ) || null;
+  }
+
   return {
     ...actor,
-    id: actor.organizationId || actor.id,
+    id: activeOrg ? activeOrg.id : rootId,
+    billingAccountId: rootId,
     userId: actor.id,
     role: actor.role || 'owner',
-    company: organization.company,
+    company: activeOrg ? activeOrg.name : organization.company,
+    organization: activeOrg,
     avatarUrl: actor.avatarUrl || organization.avatarUrl || null
   };
 }
@@ -331,6 +343,140 @@ router.post('/auth/avatar', protectedRoute, (req, res) => {
 });
 router.post('/auth/logout', protectedRoute, (req, res) => { write('sessions', read('sessions').filter((item) => item.tokenHash !== hash(cookie(req)))); res.clearCookie('equilibra_session', { path: '/' }); res.status(204).end(); });
 
+// ── Multi-Empresa (Consultorias SST) ─────────────────────────────────────────
+router.get('/organizations', protectedRoute, (req, res) => {
+  const rootId = req.account.billingAccountId || req.account.id;
+  const orgs = read('organizations');
+  let owned = orgs.filter((o) => o.ownerAccountId === rootId && !o.disabled);
+  if (!owned.length) {
+    const rootAcc = read('accounts').find((a) => a.id === rootId);
+    const primary = {
+      id: rootId,
+      ownerAccountId: rootId,
+      name: rootAcc?.company || req.account.company || 'Empresa Principal',
+      cnpj: '',
+      cnae: '',
+      riskGrade: 2,
+      technicalResponsible: null,
+      isPrimary: true,
+      createdAt: new Date().toISOString()
+    };
+    orgs.push(primary);
+    write('organizations', orgs);
+    owned = [primary];
+  }
+  res.json(owned);
+});
+
+router.post('/organizations', protectedRoute, (req, res) => {
+  if (req.account.role !== 'owner') return fail(res, 403, 'Somente o proprietário da assinatura pode cadastrar empresas.');
+  const rootId = req.account.billingAccountId || req.account.id;
+  const name = clean(req.body.name, 140);
+  const cnpj = clean(req.body.cnpj, 20).replace(/\D/g, '');
+  const cnae = clean(req.body.cnae, 20);
+  const riskGrade = Math.min(4, Math.max(1, Number(req.body.riskGrade) || 2));
+  if (!name) return fail(res, 400, 'Informe a razão social ou nome da empresa.');
+  if (cnpj && cnpj.length !== 14) return fail(res, 400, 'CNPJ deve conter 14 dígitos.');
+  const rt = req.body.technicalResponsible && typeof req.body.technicalResponsible === 'object'
+    ? {
+        name: clean(req.body.technicalResponsible.name, 120),
+        registry: clean(req.body.technicalResponsible.registry, 40),
+        uf: clean(req.body.technicalResponsible.uf, 4).toUpperCase()
+      }
+    : null;
+  const orgs = read('organizations');
+  if (cnpj && orgs.some((o) => o.ownerAccountId === rootId && o.cnpj === cnpj && !o.disabled)) {
+    return fail(res, 409, 'Empresa já cadastrada com este CNPJ.');
+  }
+  const org = {
+    id: id(),
+    ownerAccountId: rootId,
+    name,
+    cnpj,
+    cnae,
+    riskGrade,
+    technicalResponsible: rt?.name ? rt : null,
+    isPrimary: false,
+    createdAt: new Date().toISOString()
+  };
+  orgs.push(org);
+  write('organizations', orgs);
+  ensureGeneralGroup(org.id);
+  res.status(201).json(org);
+});
+
+router.put('/organizations/:id', protectedRoute, (req, res) => {
+  if (req.account.role !== 'owner') return fail(res, 403, 'Somente o proprietário pode editar dados da empresa.');
+  const rootId = req.account.billingAccountId || req.account.id;
+  const orgs = read('organizations');
+  const org = orgs.find((o) => o.id === req.params.id && o.ownerAccountId === rootId && !o.disabled);
+  if (!org) return fail(res, 404, 'Empresa não encontrada.');
+  if (req.body.name !== undefined) {
+    const name = clean(req.body.name, 140);
+    if (!name) return fail(res, 400, 'Nome da empresa não pode ficar vazio.');
+    org.name = name;
+  }
+  if (req.body.cnpj !== undefined) {
+    const cnpj = clean(req.body.cnpj, 20).replace(/\D/g, '');
+    if (cnpj && cnpj.length !== 14) return fail(res, 400, 'CNPJ deve conter 14 dígitos.');
+    org.cnpj = cnpj;
+  }
+  if (req.body.cnae !== undefined) org.cnae = clean(req.body.cnae, 20);
+  if (req.body.riskGrade !== undefined) org.riskGrade = Math.min(4, Math.max(1, Number(req.body.riskGrade) || 2));
+  if (req.body.technicalResponsible !== undefined) {
+    const tr = req.body.technicalResponsible;
+    org.technicalResponsible = tr && typeof tr === 'object' && clean(tr.name, 120)
+      ? { name: clean(tr.name, 120), registry: clean(tr.registry, 40), uf: clean(tr.uf, 4).toUpperCase() }
+      : null;
+  }
+  org.updatedAt = new Date().toISOString();
+  write('organizations', orgs);
+  res.json(org);
+});
+
+// ── Sincronização em lote de colaboradores (Folha / RH) ──────────────────────
+router.post('/members/sync', protectedRoute, (req, res) => {
+  const incoming = Array.isArray(req.body?.members) ? req.body.members : null;
+  if (!incoming) return fail(res, 400, 'Envie uma lista em "members".');
+  const members = read('members');
+  let created = 0, updated = 0, skipped = 0;
+  for (const row of incoming.slice(0, 500)) {
+    const name = clean(row.name, 120);
+    const addr = row.email ? email(row.email) : '';
+    const phone = row.phone ? clean(row.phone, 22) : '';
+    const registration = clean(row.registration, 50);
+    if (!name && !addr) { skipped++; continue; }
+    if (addr && !validEmail(addr)) { skipped++; continue; }
+    const existing = members.find((m) =>
+      m.accountId === req.account.id &&
+      ((addr && m.email === addr) || (registration && m.registration === registration))
+    );
+    if (existing) {
+      if (name) existing.name = name;
+      if (addr) existing.email = addr;
+      if (phone && validPhone(phone)) existing.phone = encryptPhone(phone);
+      if (registration) existing.registration = registration;
+      existing.updatedAt = new Date().toISOString();
+      updated++;
+    } else {
+      const m = {
+        id: id(),
+        accountId: req.account.id,
+        name,
+        email: addr,
+        phone: phone && validPhone(phone) ? encryptPhone(phone) : '',
+        registration,
+        createdAt: new Date().toISOString()
+      };
+      members.push(m);
+      created++;
+    }
+  }
+  write('members', members);
+  ensureGeneralGroup(req.account.id);
+  res.json({ created, updated, skipped });
+});
+
 router.get('/members', protectedRoute, (req, res) => res.json(req.account.role === 'viewer' ? [] : scoped('members', req.account.id).map(publicMember)));
 router.post('/members', protectedRoute, (req, res) => {
   const name = clean(req.body.name, 120), address = req.body.email ? email(req.body.email) : '', phone = req.body.phone ? clean(req.body.phone, 22) : '';
@@ -485,7 +631,15 @@ function groupFields(req, accountId) {
   const memberIds = Array.isArray(req.body.memberIds) ? [...new Set(req.body.memberIds)] : [];
   const validMembers = scoped('members', accountId);
   if (!name || memberIds.some((memberId) => !validMembers.some((item) => item.id === memberId))) return null;
-  return { name, memberIds };
+  const gheCode = clean(req.body.gheCode, 40) || null;
+  const sector = clean(req.body.sector, 120) || null;
+  const roles = Array.isArray(req.body.roles)
+    ? req.body.roles.map((r) => clean(r, 80)).filter(Boolean).slice(0, 30)
+    : (typeof req.body.roles === 'string' && req.body.roles.trim()
+      ? req.body.roles.split(',').map((r) => clean(r, 80)).filter(Boolean).slice(0, 30)
+      : []);
+  const workstationDescription = clean(req.body.workstationDescription, 500) || null;
+  return { name, memberIds, gheCode, sector, roles, workstationDescription };
 }
 router.post('/groups', protectedRoute, (req, res) => {
   const fields = groupFields(req, req.account.id); if (!fields) return fail(res, 400, 'Informe nome do grupo.');
@@ -764,64 +918,22 @@ router.get('/surveys/preflight', protectedRoute, (req, res) => {
   res.json(result);
 });
 
-router.get('/whatsapp/status', protectedRoute, async (req, res) => {
+router.get('/whatsapp/status', protectedRoute, async (_req, res) => {
   try {
     const { healthCheck } = require('../services/whatsappGateway');
-    const status = await healthCheck(req.account.id);
+    const status = await healthCheck();
     res.json(status);
   } catch (err) {
     res.json({ connected: false, error: err.message });
   }
 });
 
-router.get('/whatsapp/qr', protectedRoute, async (req, res) => {
-  try {
-    let client = null;
-    try { client = require('../services/whatsappLocalClient'); } catch { }
-    const accountId = req.account.id;
-
-    if (client) {
-      const current = client.getStatus(accountId);
-      // Inicia a sessão sob demanda se o operador ainda não estiver conectado nem conectando
-      if (!current.connected && !current.connecting) {
-        client.initWhatsAppClient(accountId).catch((err) => {
-          console.error(`[WA-QR] Falha iniciando cliente para conta ${accountId}:`, err.message);
-        });
-      }
-    }
-
-    const status = client ? client.getStatus(accountId) : { connected: false };
-    let qrDataUrl = null;
-    if (status.lastQr) {
-      try {
-        const QRCode = require('qrcode');
-        qrDataUrl = await QRCode.toDataURL(status.lastQr, { width: 280, margin: 2 });
-      } catch (qrErr) {
-        console.error('[WA-QR] Erro gerando DataURL:', qrErr.message);
-      }
-    }
-    res.json({
-      connected: Boolean(status.connected),
-      connecting: Boolean(status.connecting),
-      phone: status.user?.id ? status.user.id.split(':')[0] : null,
-      qrDataUrl
-    });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+router.get('/whatsapp/qr', protectedRoute, (_req, res) => {
+  res.status(410).json({ error: 'Conexão direta via QR Code foi descontinuada. Use Link Web Seguro ou E-mail.' });
 });
 
-router.post('/whatsapp/reset', protectedRoute, async (req, res) => {
-  try {
-    let client = null;
-    try { client = require('../services/whatsappLocalClient'); } catch { }
-    if (client && client.resetAuth) {
-      await client.resetAuth(req.account.id);
-    }
-    res.json({ ok: true });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+router.post('/whatsapp/reset', protectedRoute, (_req, res) => {
+  res.status(410).json({ error: 'Conexão direta via QR Code foi descontinuada.' });
 });
 
 router.post('/surveys/:id/dispatch-whatsapp', protectedRoute, async (req, res) => {

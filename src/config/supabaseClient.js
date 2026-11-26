@@ -10,9 +10,10 @@
 
 const { createClient } = require('@supabase/supabase-js');
 
-const TABLES = ['accounts', 'members', 'groups', 'surveys', 'reports', 'invitations', 'responses', 'sessions', 'management', 'evidences'];
+const TABLES = ['accounts', 'organizations', 'members', 'groups', 'surveys', 'reports', 'invitations', 'responses', 'sessions', 'management', 'evidences'];
 
 let client = null;
+let syncStats = { pending: 0, lastError: null, lastSyncedAt: null };
 
 function isEnabled() {
   if (process.env.NODE_ENV === 'test' || process.env.SUPABASE_DISABLE_SYNC === 'true') {
@@ -246,6 +247,83 @@ async function purgeOrphans() {
 }
 
 /**
+ * Sincroniza apenas o diff (inseridos, alterados e removidos) entre o estado anterior e o novo.
+ */
+async function syncDiff(table, previousItems = [], nextItems = []) {
+  const sb = getClient();
+  if (!sb || !TABLES.includes(table)) return;
+
+  const rowKey = (item, idx) => String(item.id || item.tokenHash || `${table}-${idx}`);
+  const prevMap = new Map();
+  (previousItems || []).forEach((item, idx) => {
+    prevMap.set(rowKey(item, idx), JSON.stringify(item));
+  });
+
+  const nextMap = new Map();
+  const toUpsert = [];
+  const now = new Date().toISOString();
+
+  (nextItems || []).forEach((item, idx) => {
+    const id = rowKey(item, idx);
+    const serialized = JSON.stringify(item);
+    nextMap.set(id, serialized);
+    if (prevMap.get(id) !== serialized) {
+      toUpsert.push({ id, data: item, updated_at: now });
+    }
+  });
+
+  const toDelete = [];
+  for (const id of prevMap.keys()) {
+    if (!nextMap.has(id)) toDelete.push(id);
+  }
+
+  const BATCH_SIZE = 100;
+  for (let i = 0; i < toUpsert.length; i += BATCH_SIZE) {
+    const batch = toUpsert.slice(i, i + BATCH_SIZE);
+    const { error } = await sb.from(table).upsert(batch, { onConflict: 'id' });
+    if (error) throw new Error(`Upsert "${table}": ${error.message}`);
+  }
+
+  if (toDelete.length > 0) {
+    await deleteByIds(table, toDelete);
+  }
+}
+
+async function syncManyDiff(prevCache = {}, changes = {}) {
+  const sb = getClient();
+  if (!sb) return;
+  syncStats.pending += 1;
+  const maxAttempts = 3;
+  try {
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        await Promise.all(
+          Object.entries(changes).map(([table, items]) =>
+            syncDiff(table, prevCache[table] || [], items)
+          )
+        );
+        syncStats.lastError = null;
+        syncStats.lastSyncedAt = new Date().toISOString();
+        return;
+      } catch (err) {
+        syncStats.lastError = err.message;
+        if (attempt === maxAttempts) {
+          console.error('[Supabase] Falha definitiva ao sincronizar diff:', err.message);
+        } else {
+          await new Promise((r) => setTimeout(r, attempt * 500));
+        }
+      }
+    }
+  } finally {
+    syncStats.pending = Math.max(0, syncStats.pending - 1);
+  }
+}
+
+function getSyncStats() {
+  return { ...syncStats };
+}
+
+/**
  * Sincroniza múltiplas coleções com o Supabase.
  * @param {Record<string, Array>} changes
  */
@@ -262,7 +340,10 @@ module.exports = {
   getClient,
   loadAll,
   syncCollection,
+  syncDiff,
+  syncManyDiff,
   syncMany,
+  getSyncStats,
   deleteById,
   deleteByIds,
   deleteByJsonField,

@@ -1,8 +1,8 @@
-// Initial commercial proposal; prices and quotas can be replaced through BILLING_PLANS_JSON.
+// Commercial plans supporting single-company (Essencial) and multi-company SST consultancies (Popular / Avançado).
 module.exports = [
   {
     id: "essencial",
-    name: "Essencial",
+    name: "Essencial (1 Empresa)",
     amountCents: 14900,
     members: 50,
     groups: 3,
@@ -11,20 +11,20 @@ module.exports = [
   },
   {
     id: "popular",
-    name: "Popular",
+    name: "Consultor Pro (até 10 Empresas)",
     amountCents: 34900,
-    members: 200,
-    groups: 12,
+    members: 500,
+    groups: 50,
     users: 5,
-    organizations: 1,
+    organizations: 10,
   },
   {
     id: "avancado",
-    name: "Avançado",
+    name: "Consultoria Scale (até 50 Empresas)",
     amountCents: 79900,
-    members: 600,
-    groups: 40,
-    users: 12,
-    organizations: 1,
+    members: 2500,
+    groups: 250,
+    users: 15,
+    organizations: 50,
   },
 ];

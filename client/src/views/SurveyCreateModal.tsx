@@ -223,19 +223,15 @@ export const SurveyCreateModal: React.FC<SurveyCreateModalProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  className={`btn btn-sm flex-1 ${channel === 'web' ? 'btn-primary' : 'btn-secondary'}`}
+                  className="btn btn-sm flex-1 btn-primary"
                   onClick={() => setChannel('web')}
                 >
-                  <i className="fa-solid fa-globe mr-1" aria-hidden="true" /> Link Web Seguro
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-sm flex-1 ${channel === 'whatsapp' ? 'btn-primary' : 'btn-secondary'}`}
-                  onClick={() => setChannel('whatsapp')}
-                >
-                  <i className="fa-brands fa-whatsapp mr-1" aria-hidden="true" /> WhatsApp
+                  <i className="fa-solid fa-globe mr-1" aria-hidden="true" /> Link Web Seguro + E-mail
                 </button>
               </div>
+              <p className="text-[11px] color-text-muted mt-1">
+                Cada colaborador recebe um link único anônimo (copiável para envio manual no WhatsApp).
+              </p>
             </div>
 
             <div>

@@ -13,6 +13,8 @@ import { OnboardingView } from './views/OnboardingView';
 import { EvidenceCollectionView } from './views/EvidenceCollectionView';
 import { RiskAssessmentView } from './views/RiskAssessmentView';
 import { RespondView } from './views/RespondView';
+import { LandingView } from './views/LandingView';
+import { BillingView } from './views/BillingView';
 import { get, post, del } from './core/api';
 import type { Survey, Account } from '../../types';
 
@@ -22,6 +24,7 @@ export type Route =
   | 'resultados'
   | 'acoes'
   | 'organizacao'
+  | 'planos'
   | 'configuracoes'
   | 'onboarding'
   | 'evidencias'
@@ -63,6 +66,7 @@ function parseUrlRoute(): { route: Route; token?: string; targetId?: string } {
     'resultados',
     'acoes',
     'organizacao',
+    'planos',
     'configuracoes',
     'onboarding',
     'evidencias',
@@ -84,6 +88,9 @@ const App: React.FC = () => {
   const [selectedReportId, setSelectedReportId] = useState<string | undefined>(initialUrl.targetId);
 
   const [user, setUser] = useState<AppUser | null>(null);
+  const [unauthScreen, setUnauthScreen] = useState<'landing' | 'login' | 'register'>('landing');
+  const [organizations, setOrganizations] = useState<Array<{ id: string; name: string; cnpj?: string }>>([]);
+  const [activeOrgId, setActiveOrgId] = useState<string>(() => localStorage.getItem('equilibra_org_id') || '');
   const [authLoading, setAuthLoading] = useState(initialUrl.route !== 'responder');
   const [surveys, setSurveys] = useState<Survey[]>([]);
   const [surveyModalOpen, setSurveyModalOpen] = useState(false);
@@ -115,7 +122,7 @@ const App: React.FC = () => {
     }
   }, []);
 
-  // ───── 3. Carregar surveys abertos ─────
+  // ───── 3. Carregar surveys e organizações ─────
   const loadSurveys = useCallback(async () => {
     try {
       const data = await get<Survey[]>('/surveys');
@@ -124,6 +131,28 @@ const App: React.FC = () => {
       // Silencioso
     }
   }, []);
+
+  const loadOrganizations = useCallback(async () => {
+    try {
+      const orgs = await get<Array<{ id: string; name: string; cnpj?: string }>>('/organizations');
+      if (Array.isArray(orgs) && orgs.length > 0) {
+        setOrganizations(orgs);
+        const stored = localStorage.getItem('equilibra_org_id');
+        if (!stored || !orgs.some((o) => o.id === stored)) {
+          localStorage.setItem('equilibra_org_id', orgs[0].id);
+          setActiveOrgId(orgs[0].id);
+        }
+      }
+    } catch {
+      // Silencioso
+    }
+  }, []);
+
+  const handleSwitchOrg = useCallback((orgId: string) => {
+    localStorage.setItem('equilibra_org_id', orgId);
+    setActiveOrgId(orgId);
+    loadSurveys();
+  }, [loadSurveys]);
 
   // ───── 4. Verificar sessão existente ao montar (se não for rota pública de resposta) ─────
   useEffect(() => {
@@ -143,7 +172,7 @@ const App: React.FC = () => {
             role: account.role,
             avatarUrl: account.avatarUrl || null,
           });
-          await loadSurveys();
+          await Promise.all([loadSurveys(), loadOrganizations()]);
 
           try {
             const hasOnboarding = (account as any).onboardingContext || sessionStorage.getItem('equilibra_onboarding_skipped') === 'true';
@@ -188,8 +217,9 @@ const App: React.FC = () => {
 
       navigateTo('hoje');
       loadSurveys();
+      loadOrganizations();
     },
-    [navigateTo, loadSurveys],
+    [navigateTo, loadSurveys, loadOrganizations],
   );
 
   // ───── 6. Handler de Logout ─────
@@ -244,9 +274,18 @@ const App: React.FC = () => {
     );
   }
 
-  // ───── Tela de Autenticação ─────
+  // ───── Tela Pública (Landing Page ou Autenticação) ─────
   if (!user) {
-    return <AuthView onLogin={handleLogin} />;
+    if (unauthScreen === 'landing') {
+      return <LandingView onGoToAuth={(m) => setUnauthScreen(m)} />;
+    }
+    return (
+      <AuthView
+        initialMode={unauthScreen}
+        onBack={() => setUnauthScreen('landing')}
+        onLogin={handleLogin}
+      />
+    );
   }
 
   // ───── Onboarding Contextual Obrigatório ─────
@@ -305,6 +344,9 @@ const App: React.FC = () => {
 
       case 'organizacao':
         return <OrganizationView />;
+
+      case 'planos':
+        return <BillingView />;
 
       case 'configuracoes':
         return (
@@ -471,25 +513,25 @@ const App: React.FC = () => {
                       <i className="fa-solid fa-share-nodes" aria-hidden="true" />
                     </div>
                     <div>
-                      <h3 className="font-semibold text-sm color-text-primary m-0">Canais de Coleta & Disparo</h3>
-                      <span className="text-[11px] color-text-muted">WhatsApp e Web Links</span>
+                      <h3 className="font-semibold text-sm color-text-primary m-0">Canais de Coleta &amp; Disparo</h3>
+                      <span className="text-[11px] color-text-muted">E-mail Transacional e Web Links</span>
                     </div>
                   </div>
-                  <span className="badge badge-neutral text-[10px]">Habilitado</span>
+                  <span className="badge badge-success text-[10px]">Ativo</span>
                 </div>
 
                 <div className="space-y-2 text-xs color-text-secondary">
                   <div className="p-2 bg-surface-subtle rounded-md flex items-center justify-between border border-border">
                     <span className="flex items-center gap-2">
-                      <i className="fa-brands fa-whatsapp text-success text-base" aria-hidden="true" />
-                      <strong className="color-text-primary">WhatsApp API (Baileys / Evolution)</strong>
+                      <i className="fa-solid fa-envelope text-primary text-base" aria-hidden="true" />
+                      <strong className="color-text-primary">E-mail Transacional (Resend / SMTP)</strong>
                     </span>
-                    <span className="badge badge-success text-[10px]">Pronto</span>
+                    <span className="badge badge-success text-[10px]">Configurável</span>
                   </div>
                   <div className="p-2 bg-surface-subtle rounded-md flex items-center justify-between border border-border">
                     <span className="flex items-center gap-2">
                       <i className="fa-solid fa-globe color-text-secondary text-base" aria-hidden="true" />
-                      <strong className="color-text-primary">Link Web Individual e Resposta Pública</strong>
+                      <strong className="color-text-primary">Link Web Individual e Resposta Anônima</strong>
                     </span>
                     <span className="badge badge-success text-[10px]">Ativo</span>
                   </div>
@@ -560,10 +602,13 @@ const App: React.FC = () => {
       <Shell
         currentRoute={route}
         user={user}
+        organizations={organizations}
+        activeOrgId={activeOrgId}
+        onSwitchOrg={handleSwitchOrg}
         onNavigate={(r) => navigateTo(r)}
         onLogout={handleLogout}
       >
-        {renderView()}
+        <React.Fragment key={activeOrgId || 'root'}>{renderView()}</React.Fragment>
       </Shell>
 
       <SurveyCreateModal

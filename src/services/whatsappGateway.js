@@ -1,18 +1,9 @@
 /**
- * WhatsApp Gateway Client
+ * WhatsApp Gateway Client (Opcional via REST API externa - Evolution/Z-API)
  * Suporta:
- * 1. Conexão Direta Nativa (QR Code no Terminal com Baileys)
- * 2. Evolution API (self-hosted REST)
- * 3. Modo DRY-RUN (simulação segura se nenhum dos anteriores estiver ativo)
+ * 1. Evolution API (self-hosted REST)
+ * 2. Modo DRY-RUN (simulação segura se gateway externo não estiver configurado)
  */
-
-function getLocalClient() {
-  try {
-    return require('./whatsappLocalClient');
-  } catch {
-    return null;
-  }
-}
 
 const DRY_RUN = !process.env.WA_GATEWAY_URL;
 
@@ -55,26 +46,7 @@ async function sendText(phone, text, accountId = 'default') {
   const normalized = normalizePhone(phone);
   if (!normalized) return { ok: false, error: 'phone_invalid' };
 
-  // 1. Tenta envio pelo cliente direto Baileys isolado por conta
-  const client = getLocalClient();
-  if (client) {
-    const localStatus = client.getStatus(accountId);
-    if (localStatus.connected) {
-      const res = await client.sendDirect(normalized, text, accountId);
-      if (res.ok) {
-        return {
-          ok: true,
-          channel: 'direct_terminal_qr',
-          messageId: res.messageId,
-          targetJid: res.targetJid,
-          targetLid: res.targetLid
-        };
-      }
-      console.warn(`[WA-DIRECT] Falha ao enviar diretamente: ${res.error}. Tentando fallback...`);
-    }
-  }
-
-  // 2. Tenta gateway REST externo se configurado
+  // 1. Tenta gateway REST externo se configurado
   if (!DRY_RUN) {
     const url = process.env.WA_GATEWAY_URL.replace(/\/+$/, '');
     const instance = process.env.WA_INSTANCE_NAME || 'equilibra';
@@ -109,14 +81,10 @@ async function sendText(phone, text, accountId = 'default') {
     return { ok: true, channel: 'rest_gateway', messageId: data.key?.id || data.id || null };
   }
 
-  // 3. Fallback: Modo DRY-RUN (simulação)
+  // 2. Fallback: Modo DRY-RUN (simulação)
   if (process.env.NODE_ENV === 'production') {
-    const client = getLocalClient();
-    const localStatus = client ? client.getStatus() : null;
-    if (!localStatus || !localStatus.connected) {
-      console.warn(`[WA-GATEWAY] Falha: WhatsApp não está conectado em produção para enviar para ${normalized}.`);
-      return { ok: false, error: 'whatsapp_not_connected', message: 'Aparelho WhatsApp não está conectado. Acesse o painel de envio para conectar o aparelho com segurança via QR Code.' };
-    }
+    console.warn(`[WA-GATEWAY] Gateway REST externo não configurado em produção para enviar para ${normalized}.`);
+    return { ok: false, error: 'whatsapp_gateway_not_configured', message: 'Gateway WhatsApp externo não configurado. Utilize o link web ou disparo por e-mail.' };
   }
   console.log(`[WA-DRY-RUN] → ${normalized}: ${text.slice(0, 80)}...`);
   return { ok: true, dryRun: true, phone: normalized };
@@ -152,33 +120,9 @@ function parseWebhook(body) {
 }
 
 /**
- * Verifica conectividade do WhatsApp (local Baileys ou Gateway REST) para uma conta.
+ * Verifica conectividade do Gateway REST externo do WhatsApp.
  */
-async function healthCheck(accountId = 'default') {
-  // Verifica cliente direto (QR Code) isolado por conta
-  const client = getLocalClient();
-  if (client) {
-    const localStatus = client.getStatus(accountId);
-    if (localStatus.connected) {
-      const phone = localStatus.user?.id ? localStatus.user.id.split(':')[0] : 'Conectado';
-      return {
-        connected: true,
-        mode: 'direct_terminal_qr',
-        phone,
-        user: localStatus.user?.name || 'Equilibra',
-        state: 'open'
-      };
-    }
-    if (localStatus.connecting) {
-      return {
-        connected: false,
-        mode: 'direct_terminal_qr',
-        state: 'connecting',
-        waitingQr: Boolean(localStatus.lastQr)
-      };
-    }
-  }
-
+async function healthCheck() {
   if (DRY_RUN) return { connected: false, dryRun: true };
 
   const url = process.env.WA_GATEWAY_URL.replace(/\/+$/, '');

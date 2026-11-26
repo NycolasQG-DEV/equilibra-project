@@ -10,8 +10,7 @@
  */
 
 const express = require('express');
-const { parseWebhook, sendText, healthCheck } = require('../services/whatsappGateway');
-const { handleIncomingMessage } = require('../services/whatsappSurveyService');
+const { parseWebhook, healthCheck } = require('../services/whatsappGateway');
 
 const router = express.Router();
 
@@ -22,7 +21,12 @@ const router = express.Router();
  */
 function verifyWebhookSecret(req, res, next) {
   const secret = process.env.WA_WEBHOOK_SECRET;
-  if (!secret) return next(); // sem verificação em dev
+  if (!secret) {
+    if (process.env.NODE_ENV === 'production') {
+      return res.status(503).json({ error: 'WA_WEBHOOK_SECRET não configurado.' });
+    }
+    return next();
+  }
 
   const provided = req.headers['x-webhook-secret'] || req.headers['x-api-key'] || '';
   if (!provided || provided !== secret) {
@@ -31,26 +35,11 @@ function verifyWebhookSecret(req, res, next) {
   next();
 }
 
-// ── WEBHOOK: recebe mensagens entrantes ──────────────────────────────────────
+// ── WEBHOOK: recebe eventos do gateway externo (apenas log/telemetria) ───────
 
 router.post('/webhook/whatsapp', verifyWebhookSecret, async (req, res) => {
-  // Responde imediatamente para evitar timeout do gateway
-  res.status(200).json({ ok: true });
-
   const parsed = parseWebhook(req.body);
-  if (!parsed) return; // evento irrelevante (status update, outgoing, etc.)
-
-  const { waId } = parsed;
-
-  try {
-    const { bubbles } = await handleIncomingMessage();
-    if (bubbles && bubbles.length > 0) {
-      const phone = waId.replace(/@.+/, '');
-      await sendText(phone, bubbles[0]);
-    }
-  } catch (err) {
-    console.error('[WA-WEBHOOK] Erro ao processar mensagem:', err.message);
-  }
+  res.status(200).json({ ok: true, ignored: !parsed });
 });
 
 // ── HEALTH: status do gateway ────────────────────────────────────────────────

@@ -1,8 +1,17 @@
 import React from 'react';
 
+interface OrgSummary {
+  id: string;
+  name: string;
+  cnpj?: string;
+}
+
 interface ShellProps {
   currentRoute: string;
   user?: { name: string; email: string; companyName: string; role?: string; avatarUrl?: string | null } | null;
+  organizations?: OrgSummary[];
+  activeOrgId?: string;
+  onSwitchOrg?: (orgId: string) => void;
   children: React.ReactNode;
   onNavigate: (route: string) => void;
   onLogout: () => void;
@@ -11,19 +20,22 @@ interface ShellProps {
 export const Shell: React.FC<ShellProps> = ({
   currentRoute,
   user,
+  organizations = [],
+  activeOrgId = '',
+  onSwitchOrg,
   children,
   onNavigate,
   onLogout,
 }) => {
   const navItems = [
-    { id: 'hoje', label: 'Hoje', icon: 'fa-house', description: 'Visão Geral & Pulso' },
-    { id: 'pesquisas', label: 'Pesquisas', icon: 'fa-clipboard-list', description: 'Ciclos de Escuta' },
-    { id: 'evidencias', label: 'Evidências', icon: 'fa-folder-open', description: 'AEP Multimétodo' },
-    { id: 'resultados', label: 'Diagnóstico', icon: 'fa-chart-pie', description: 'Relatórios & IA' },
-    { id: 'riscos', label: 'Riscos NR-1', icon: 'fa-shield-halved', description: 'Matriz 5x5 & Achados' },
-    { id: 'acoes', label: 'Plano de Ação', icon: 'fa-list-check', description: 'Medidas 5W2H' },
-    { id: 'organizacao', label: 'Organização', icon: 'fa-building-user', description: 'Colaboradores & Setores' },
-    { id: 'configuracoes', label: 'Configurações', icon: 'fa-gear', description: 'Conta & Integrações' },
+    { id: 'hoje', label: 'Hoje', icon: 'fa-house', description: 'Visão Geral & Próximos Passos' },
+    { id: 'organizacao', label: 'Empresas & GHEs', icon: 'fa-building-user', description: 'CNPJs, GHEs e Colaboradores' },
+    { id: 'pesquisas', label: 'Pesquisas', icon: 'fa-clipboard-list', description: 'Ciclos de Escuta COPSOQ-BR' },
+    { id: 'resultados', label: 'Diagnóstico & IA', icon: 'fa-chart-pie', description: 'Relatórios & Hipóteses' },
+    { id: 'riscos', label: 'Riscos NR-1', icon: 'fa-shield-halved', description: 'Matriz 5×5, PGR & Evidências AEP' },
+    { id: 'acoes', label: 'Plano de Ação', icon: 'fa-list-check', description: 'Medidas 5W2H & Dossiê' },
+    { id: 'planos', label: 'Planos & Assinatura', icon: 'fa-credit-card', description: 'Mercado Pago & Quotas' },
+    { id: 'configuracoes', label: 'Configurações', icon: 'fa-gear', description: 'Conta, RT & LGPD' },
   ];
 
   const initials = user?.name
@@ -47,9 +59,30 @@ export const Shell: React.FC<ShellProps> = ({
             </div>
             <div className="shell-brand-info">
               <span className="shell-brand-title">Equilibra</span>
-              <span className="shell-brand-sub">Riscos Psicossociais</span>
+              <span className="shell-brand-sub">SST &amp; Riscos NR-1</span>
             </div>
           </div>
+
+          {/* Seletor Multi-Empresa */}
+          {organizations.length > 0 && onSwitchOrg && (
+            <div className="px-3 pb-2">
+              <label htmlFor="org-switcher" className="text-[10px] font-semibold uppercase tracking-wider color-text-muted block mb-1">
+                Empresa ativa
+              </label>
+              <select
+                id="org-switcher"
+                className="input w-full text-xs"
+                value={activeOrgId || organizations[0]?.id || ''}
+                onChange={(e) => onSwitchOrg(e.target.value)}
+              >
+                {organizations.map((org) => (
+                  <option key={org.id} value={org.id}>
+                    {org.name}{org.cnpj ? ` (${org.cnpj.slice(0, 8)})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Nav */}
           <nav className="shell-nav" aria-label="Navegação principal">

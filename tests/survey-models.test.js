@@ -45,7 +45,7 @@ test('modelos web: escolha, snapshot, respostas, publicação e proteção de ca
     for(let i=0;i<5;i++) assert.equal((await call('/members','POST',{name:`Pessoa ${i}`,email:`p${i}@example.test`})).status,201);
     const group=(await call('/groups')).body.find(row=>row.isDefault);
     const meta=(await call('/meta')).body;
-    assert.equal(meta.templates.length,10);
+    assert.equal(meta.templates.length,11);
     assert.ok(meta.references.every(row=>!row.available));
     assert.ok(!meta.models.includes('COPSOQ II / III'));
     const fields={title:'Pesquisa web',cycle:'Teste',groupIds:[group.id],endsAt:new Date(Date.now()+86400000).toISOString()};
