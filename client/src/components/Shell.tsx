@@ -51,7 +51,6 @@ export const Shell: React.FC<ShellProps> = ({
 
   const navItems = [
     { id: 'hoje', label: 'Hoje', icon: 'fa-house', description: 'Visão geral' },
-    { id: 'empresas', label: 'Empresas', icon: 'fa-building', description: 'Empresas e CNPJs' },
     { id: 'organizacao', label: 'Equipe', icon: 'fa-users-gear', description: 'Colaboradores e setores' },
     { id: 'pesquisas', label: 'Pesquisas', icon: 'fa-clipboard-list', description: 'Coletas HSE-IT' },
     { id: 'resultados', label: 'Resultados', icon: 'fa-chart-pie', description: 'Relatórios por setor' },

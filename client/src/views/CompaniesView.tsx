@@ -19,16 +19,18 @@ interface Company {
 
 interface CompaniesViewProps {
   activeOrgId: string;
-  onSwitchOrg: (orgId: string) => void;
+  user?: { name: string; email: string } | null;
+  onSelectCompany: (orgId: string) => void;
   onOrganizationsChanged: () => Promise<void> | void;
-  onNavigate: (route: string) => void;
+  onLogout?: () => void;
 }
 
 export const CompaniesView: React.FC<CompaniesViewProps> = ({
   activeOrgId,
-  onSwitchOrg,
+  user,
+  onSelectCompany,
   onOrganizationsChanged,
-  onNavigate,
+  onLogout,
 }) => {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [loading, setLoading] = useState(true);
@@ -64,11 +66,7 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
 
   useEffect(() => {
     loadCompanies();
-  }, [activeOrgId]);
-
-  const primaryOrg = companies.find((c) => c.isPrimary) || companies[0];
-  const activeOrg = companies.find((c) => c.id === activeOrgId) || primaryOrg;
-  const isInClientProfile = Boolean(activeOrg && primaryOrg && activeOrg.id !== primaryOrg.id);
+  }, []);
 
   const showToast = (msg: string) => {
     setSuccess(msg);
@@ -76,7 +74,6 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
   };
 
   const openCreateModal = () => {
-    if (isInClientProfile) return;
     setError(null);
     setEditingCompany(null);
     setStep(1);
@@ -158,45 +155,49 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
   });
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Empresas &amp; Carteira CNPJ</h1>
-          <p className="page-subtitle">
-            Gerencie sua empresa principal e empresas clientes com isolamento completo de colaboradores, GHEs e relatórios
-          </p>
+    <div className="min-h-screen bg-surface-subtle">
+      {/* Topbar do Menu de Empresas (fora do painel principal) */}
+      <header className="bg-surface border-b border-border">
+        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-primary text-white flex items-center justify-center text-sm shadow-xs">
+              <i className="fa-solid fa-scale-balanced" aria-hidden="true" />
+            </div>
+            <div>
+              <div className="font-bold text-sm color-text-primary leading-tight">Equilibra</div>
+              <div className="text-[11px] color-text-muted">Seleção de Empresa</div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            {user && (
+              <span className="text-xs color-text-secondary hidden sm:inline">
+                {user.name}
+              </span>
+            )}
+            {onLogout && (
+              <button type="button" className="btn btn-ghost btn-sm text-xs" onClick={onLogout}>
+                <i className="fa-solid fa-right-from-bracket mr-1.5" aria-hidden="true" />
+                Sair
+              </button>
+            )}
+          </div>
         </div>
-        {!isInClientProfile && (
+      </header>
+
+      <div className="p-6 max-w-6xl mx-auto space-y-6">
+        {/* Header */}
+        <div className="page-header">
+          <div>
+            <h1 className="page-title">Escolha uma empresa para abrir o painel</h1>
+            <p className="page-subtitle">
+              Cada empresa possui equipe, setores, pesquisas e relatórios NR-1 totalmente isolados.
+            </p>
+          </div>
           <button type="button" className="btn btn-primary btn-sm" onClick={openCreateModal}>
             <i className="fa-solid fa-plus mr-1.5" aria-hidden="true" /> Nova Empresa (CNPJ)
           </button>
-        )}
-      </div>
-
-      {/* Aviso de bloqueio quando dentro do perfil de outra empresa */}
-      {isInClientProfile && primaryOrg && (
-        <div className="p-4 rounded-xl bg-primary-subtle border border-primary-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <i className="fa-solid fa-building-lock text-primary mt-0.5" aria-hidden="true" />
-            <div className="text-xs">
-              <div className="font-semibold text-primary">
-                Você está operando no perfil de {activeOrg?.name}
-              </div>
-              <p className="color-text-secondary m-0 mt-0.5">
-                Para cadastrar novas empresas na sua carteira, retorne primeiro à empresa principal ({primaryOrg.name}).
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="btn btn-primary btn-xs flex-shrink-0"
-            onClick={() => onSwitchOrg(primaryOrg.id)}
-          >
-            <i className="fa-solid fa-arrow-left mr-1" aria-hidden="true" /> Voltar para empresa principal
-          </button>
         </div>
-      )}
 
       {error && (
         <div className="alert alert-danger text-xs p-3 rounded-lg flex items-center gap-2">
@@ -276,20 +277,18 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
           primaryAction={
             search.trim()
               ? { label: 'Limpar busca', icon: 'fa-xmark', onClick: () => setSearch('') }
-              : !isInClientProfile
-                ? { label: 'Nova Empresa', icon: 'fa-plus', onClick: openCreateModal }
-                : undefined
+              : { label: 'Nova Empresa', icon: 'fa-plus', onClick: openCreateModal }
           }
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map((c) => {
-            const isActive = c.id === activeOrg?.id;
+            const isSelected = c.id === activeOrgId;
             return (
               <div
                 key={c.id}
                 className={`card p-5 bg-surface border space-y-3 flex flex-col justify-between ${
-                  isActive ? 'border-primary ring-2 ring-primary/15' : 'border-border'
+                  isSelected ? 'border-primary ring-2 ring-primary/15' : 'border-border'
                 }`}
               >
                 <div className="space-y-3">
@@ -300,7 +299,7 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
                           {c.isPrimary ? 'Principal' : 'Cliente'}
                         </span>
                         <span className="badge badge-neutral text-[10px]">GR {c.riskGrade || 2}</span>
-                        {isActive && <span className="badge badge-success text-[10px]">Ativa</span>}
+                        {isSelected && <span className="badge badge-success text-[10px]">Última acessada</span>}
                       </div>
                       <h3 className="font-semibold text-sm color-text-primary m-0 truncate" title={c.name}>
                         {c.name}
@@ -335,23 +334,13 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
                 </div>
 
                 <div className="pt-2 border-t border-border flex gap-2">
-                  {isActive ? (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-xs w-full"
-                      onClick={() => onNavigate('organizacao')}
-                    >
-                      <i className="fa-solid fa-users-gear mr-1.5" aria-hidden="true" /> Gerenciar Equipe &amp; GHEs
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-xs w-full"
-                      onClick={() => onSwitchOrg(c.id)}
-                    >
-                      <i className="fa-solid fa-arrow-right-to-bracket mr-1.5" aria-hidden="true" /> Entrar no Workspace
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-xs w-full"
+                    onClick={() => onSelectCompany(c.id)}
+                  >
+                    <i className="fa-solid fa-arrow-right-to-bracket mr-1.5" aria-hidden="true" /> Abrir Painel
+                  </button>
                 </div>
               </div>
             );
@@ -495,6 +484,7 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };

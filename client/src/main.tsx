@@ -195,9 +195,16 @@ const App: React.FC = () => {
     loadSurveys();
   }, [loadSurveys]);
 
+  const handleSelectCompany = useCallback((orgId: string) => {
+    localStorage.setItem('equilibra_org_id', orgId);
+    setActiveOrgId(orgId);
+    loadSurveys();
+    navigateTo('hoje');
+  }, [loadSurveys, navigateTo]);
+
   // ───── 4. Verificar sessão existente ao montar (se não for rota pública de resposta) ─────
   useEffect(() => {
-    if (route === 'responder') {
+    if (initialUrl.route === 'responder') {
       setAuthLoading(false);
       return;
     }
@@ -219,6 +226,8 @@ const App: React.FC = () => {
             const hasOnboarding = (account as any).onboardingContext || sessionStorage.getItem('equilibra_onboarding_skipped') === 'true';
             if (!hasOnboarding) {
               setNeedsOnboarding(true);
+            } else if (window.location.pathname === '/' || window.location.pathname === '') {
+              navigateTo('empresas');
             }
           } catch {
             // Ignora
@@ -232,7 +241,7 @@ const App: React.FC = () => {
     }
 
     checkSession();
-  }, [route, loadSurveys]);
+  }, [initialUrl.route, loadSurveys, loadOrganizations]);
 
   // ───── 5. Handler de Login ─────
   const handleLogin = useCallback(
@@ -245,6 +254,8 @@ const App: React.FC = () => {
         avatarUrl: account.avatarUrl || null,
       });
 
+      await loadOrganizations();
+
       try {
         const hasOnboarding = (account as any).onboardingContext || sessionStorage.getItem('equilibra_onboarding_skipped') === 'true';
         if (!hasOnboarding) {
@@ -256,11 +267,9 @@ const App: React.FC = () => {
         // Ignora
       }
 
-      navigateTo('hoje');
-      loadSurveys();
-      loadOrganizations();
+      navigateTo('empresas');
     },
-    [navigateTo, loadSurveys, loadOrganizations],
+    [navigateTo, loadOrganizations],
   );
 
   // ───── 6. Handler de Logout ─────
@@ -333,17 +342,30 @@ const App: React.FC = () => {
   if (needsOnboarding || route === 'onboarding') {
     return (
       <OnboardingView
-        onComplete={() => {
+        onComplete={async () => {
           setNeedsOnboarding(false);
-          navigateTo('hoje');
-          loadSurveys();
+          await loadOrganizations();
+          navigateTo('empresas');
         }}
-        onSkip={() => {
+        onSkip={async () => {
           sessionStorage.setItem('equilibra_onboarding_skipped', 'true');
           setNeedsOnboarding(false);
-          navigateTo('hoje');
-          loadSurveys();
+          await loadOrganizations();
+          navigateTo('empresas');
         }}
+      />
+    );
+  }
+
+  // ───── Menu de Empresas (fora do painel principal) ─────
+  if (route === 'empresas') {
+    return (
+      <CompaniesView
+        activeOrgId={activeOrgId}
+        user={user}
+        onSelectCompany={handleSelectCompany}
+        onOrganizationsChanged={loadOrganizations}
+        onLogout={handleLogout}
       />
     );
   }
@@ -383,16 +405,6 @@ const App: React.FC = () => {
 
       case 'acoes':
         return <ActionsView />;
-
-      case 'empresas':
-        return (
-          <CompaniesView
-            activeOrgId={activeOrgId}
-            onSwitchOrg={handleSwitchOrg}
-            onOrganizationsChanged={loadOrganizations}
-            onNavigate={(r) => navigateTo(r)}
-          />
-        );
 
       case 'organizacao':
         return <OrganizationView />;
