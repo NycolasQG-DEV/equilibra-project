@@ -91,6 +91,25 @@ export const Shell: React.FC<ShellProps> = ({
           </div>
         </div>
 
+        {/* Atalho direto para voltar ao Menu de Empresas */}
+        <div style={{ padding: '8px 12px 4px' }}>
+          <button
+            type="button"
+            className="shell-nav-link"
+            onClick={() => onNavigate('empresas')}
+            title="Voltar para o menu de empresas"
+            style={{
+              background: 'rgba(255, 255, 255, 0.04)',
+              border: '1px solid rgba(255, 255, 255, 0.08)',
+              fontSize: 12,
+              padding: '7px 10px',
+            }}
+          >
+            <i className="fa-solid fa-arrow-left shell-nav-icon" aria-hidden="true" style={{ fontSize: 11 }} />
+            <span className="shell-nav-label truncate">{currentOrg?.name || 'Empresas'}</span>
+          </button>
+        </div>
+
         {/* Nav */}
         <nav className="shell-nav" aria-label="Navegação principal">
           {navItems.map((item) => {

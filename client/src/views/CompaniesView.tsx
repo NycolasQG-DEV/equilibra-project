@@ -20,7 +20,9 @@ interface Company {
 interface CompaniesViewProps {
   activeOrgId: string;
   user?: { name: string; email: string } | null;
+  canReturnToPanel?: boolean;
   onSelectCompany: (orgId: string) => void;
+  onReturnToPanel?: () => void;
   onOrganizationsChanged: () => Promise<void> | void;
   onLogout?: () => void;
 }
@@ -28,7 +30,9 @@ interface CompaniesViewProps {
 export const CompaniesView: React.FC<CompaniesViewProps> = ({
   activeOrgId,
   user,
+  canReturnToPanel,
   onSelectCompany,
+  onReturnToPanel,
   onOrganizationsChanged,
   onLogout,
 }) => {
@@ -208,9 +212,16 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
             </p>
           </div>
 
-          <button type="button" className="btn btn-primary btn-sm" onClick={openCreateModal}>
-            <i className="fa-solid fa-plus mr-1.5" aria-hidden="true" /> Nova Empresa
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {canReturnToPanel && onReturnToPanel && (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={onReturnToPanel}>
+                <i className="fa-solid fa-arrow-left mr-1.5" aria-hidden="true" /> Voltar ao painel
+              </button>
+            )}
+            <button type="button" className="btn btn-primary btn-sm" onClick={openCreateModal}>
+              <i className="fa-solid fa-plus mr-1.5" aria-hidden="true" /> Nova Empresa
+            </button>
+          </div>
         </div>
 
         {error && (

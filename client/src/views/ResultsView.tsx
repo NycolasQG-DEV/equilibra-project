@@ -144,6 +144,16 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-border">
         <div>
+          {targetReportId && onNavigateToSurveys && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs mb-1.5"
+              style={{ paddingLeft: 0, color: 'var(--color-text-muted)' }}
+              onClick={onNavigateToSurveys}
+            >
+              <i className="fa-solid fa-arrow-left mr-1.5" aria-hidden="true" /> Voltar para Pesquisas
+            </button>
+          )}
           <h1 className="text-2xl font-bold text-primary">Resultados</h1>
           <p className="text-xs color-text-secondary">
             Relatórios consolidados por ciclo e setor.

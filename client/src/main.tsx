@@ -98,15 +98,21 @@ const App: React.FC = () => {
   const [surveys, setSurveys] = useState<Survey[]>([]);
   const [surveyModalOpen, setSurveyModalOpen] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<'account' | 'billing'>('account');
+  const [hasEnteredPanel, setHasEnteredPanel] = useState(
+    () => !['empresas', 'onboarding', 'responder'].includes(initialUrl.route),
+  );
+  const [settingsTab, setSettingsTab] = useState<'account' | 'billing'>(
+    () => (new URLSearchParams(window.location.search).get('tab') === 'billing' || initialUrl.route === 'planos' ? 'billing' : 'account'),
+  );
   const [surveyGuardToast, setSurveyGuardToast] = useState<string | null>(null);
 
   // ───── 1. Ouvir evento de navegação nativa do navegador (Popstate / Voltar / Avançar) ─────
   useEffect(() => {
     const handlePopState = () => {
       const parsed = parseUrlRoute();
+      const tabParam = new URLSearchParams(window.location.search).get('tab');
       setRoute(parsed.route);
-      if (parsed.route === 'planos') {
+      if (parsed.route === 'planos' || (parsed.route === 'configuracoes' && tabParam === 'billing')) {
         setSettingsTab('billing');
       } else if (parsed.route === 'configuracoes') {
         setSettingsTab('account');
@@ -132,8 +138,9 @@ const App: React.FC = () => {
     setSelectedReportId(targetId);
 
     const effectiveRoute = r === 'planos' ? 'configuracoes' : newRoute;
-    const path = targetId ? `/${effectiveRoute}?id=${targetId}` : `/${effectiveRoute}`;
-    if (window.location.pathname !== path) {
+    const query = r === 'planos' ? '?tab=billing' : targetId ? `?id=${targetId}` : '';
+    const path = `/${effectiveRoute}${query}`;
+    if (window.location.pathname + window.location.search !== path) {
       window.history.pushState(null, '', path);
     }
   }, []);
@@ -198,6 +205,7 @@ const App: React.FC = () => {
   const handleSelectCompany = useCallback((orgId: string) => {
     localStorage.setItem('equilibra_org_id', orgId);
     setActiveOrgId(orgId);
+    setHasEnteredPanel(true);
     loadSurveys();
     navigateTo('hoje');
   }, [loadSurveys, navigateTo]);
@@ -363,7 +371,9 @@ const App: React.FC = () => {
       <CompaniesView
         activeOrgId={activeOrgId}
         user={user}
+        canReturnToPanel={hasEnteredPanel && Boolean(activeOrgId)}
         onSelectCompany={handleSelectCompany}
+        onReturnToPanel={() => navigateTo('hoje')}
         onOrganizationsChanged={loadOrganizations}
         onLogout={handleLogout}
       />
@@ -387,6 +397,9 @@ const App: React.FC = () => {
         return (
           <SurveysView
             surveys={surveys}
+            selectedSurveyId={selectedReportId}
+            onBackToList={() => navigateTo('pesquisas')}
+            onSurveysChanged={loadSurveys}
             onCreateNew={handleOpenNewSurvey}
             onOpenSurvey={(id) => navigateTo('pesquisas', id)}
             onDeleteSurvey={handleDeleteSurvey}
@@ -432,6 +445,7 @@ const App: React.FC = () => {
                 onClick={() => {
                   setSettingsTab('account');
                   if (route === 'planos') setRoute('configuracoes');
+                  window.history.pushState(null, '', '/configuracoes');
                 }}
               >
                 <i className="fa-solid fa-sliders mr-1.5" aria-hidden="true" /> Conta &amp; Workspace
@@ -441,7 +455,10 @@ const App: React.FC = () => {
                 role="tab"
                 aria-selected={activeSettingsTab === 'billing'}
                 className={`filter-tab ${activeSettingsTab === 'billing' ? 'active' : ''}`}
-                onClick={() => setSettingsTab('billing')}
+                onClick={() => {
+                  setSettingsTab('billing');
+                  window.history.pushState(null, '', '/configuracoes?tab=billing');
+                }}
               >
                 <i className="fa-solid fa-credit-card mr-1.5" aria-hidden="true" /> Planos &amp; Assinatura
               </button>
@@ -450,8 +467,8 @@ const App: React.FC = () => {
             {activeSettingsTab === 'billing' ? (
               <BillingView />
             ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Card 1: Perfil da Empresa */}
+            <div className="max-w-2xl">
+              {/* Perfil da Empresa e Conta */}
               <div className="card p-5 bg-surface border border-border space-y-4">
                 <div className="flex items-center justify-between pb-3 border-b border-border">
                   <div className="flex items-center gap-2">
@@ -555,116 +572,6 @@ const App: React.FC = () => {
                 </div>
               </div>
 
-              {/* Card 2: Privacidade & LGPD */}
-              <div className="card p-5 bg-surface border border-border space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-border">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-lg bg-success-subtle text-success flex items-center justify-center font-bold border border-success-border">
-                      <i className="fa-solid fa-shield-halved" aria-hidden="true" />
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-sm color-text-primary m-0">Privacidade & LGPD (NR-1)</h3>
-                      <span className="text-[11px] color-text-muted">Anonimização e salvaguardas</span>
-                    </div>
-                  </div>
-                  <span className="badge badge-success text-[10px]">Conforme</span>
-                </div>
-
-                <div className="space-y-2 text-xs">
-                  <div className="flex justify-between py-1 border-b border-border-subtle">
-                    <span className="color-text-muted">Quórum de Anonimato:</span>
-                    <strong className="color-text-primary">Mínimo de 5 respostas</strong>
-                  </div>
-                  <div className="flex justify-between py-1 border-b border-border-subtle">
-                    <span className="color-text-muted">Criptografia em Repouso:</span>
-                    <span>HMAC-SHA256 Fail-Closed</span>
-                  </div>
-                  <div className="flex justify-between py-1 border-b border-border-subtle">
-                    <span className="color-text-muted">Isolamento Multi-tenant:</span>
-                    <span>Segregação estrita por Workspace</span>
-                  </div>
-                  <div className="flex justify-between py-1">
-                    <span className="color-text-muted">Auditoria de Expurgo:</span>
-                    <span>Logs imutáveis de expurgo seguro</span>
-                  </div>
-                </div>
-
-                <div className="notice-box notice-box--info text-[11px]">
-                  <i className="fa-solid fa-lock notice-icon" aria-hidden="true" />
-                  <span>Respostas individuais são irrevogavelmente anonimizadas e agrupadas por setor.</span>
-                </div>
-              </div>
-
-              {/* Card 3: Canais de Escuta */}
-              <div className="card p-5 bg-surface border border-border space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-border">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-lg bg-surface-subtle color-text-secondary flex items-center justify-center font-bold border border-border">
-                      <i className="fa-solid fa-share-nodes" aria-hidden="true" />
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-sm color-text-primary m-0">Canais de Coleta &amp; Disparo</h3>
-                      <span className="text-[11px] color-text-muted">E-mail Transacional e Web Links</span>
-                    </div>
-                  </div>
-                  <span className="badge badge-success text-[10px]">Ativo</span>
-                </div>
-
-                <div className="space-y-2 text-xs color-text-secondary">
-                  <div className="p-2 bg-surface-subtle rounded-md flex items-center justify-between border border-border">
-                    <span className="flex items-center gap-2">
-                      <i className="fa-solid fa-envelope text-primary text-base" aria-hidden="true" />
-                      <strong className="color-text-primary">E-mail Transacional (Resend / SMTP)</strong>
-                    </span>
-                    <span className="badge badge-success text-[10px]">Configurável</span>
-                  </div>
-                  <div className="p-2 bg-surface-subtle rounded-md flex items-center justify-between border border-border">
-                    <span className="flex items-center gap-2">
-                      <i className="fa-solid fa-globe color-text-secondary text-base" aria-hidden="true" />
-                      <strong className="color-text-primary">Link Web Individual e Resposta Anônima</strong>
-                    </span>
-                    <span className="badge badge-success text-[10px]">Ativo</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Card 4: Backup & Snapshot */}
-              <div className="card p-5 bg-surface border border-border space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-border">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-lg bg-surface-subtle color-text-secondary flex items-center justify-center font-bold border border-border">
-                      <i className="fa-solid fa-floppy-disk" aria-hidden="true" />
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-sm color-text-primary m-0">Persistência & Backup</h3>
-                      <span className="text-[11px] color-text-muted">Sincronização Cloud & Local</span>
-                    </div>
-                  </div>
-                  <span className="badge badge-neutral text-[10px]">Sincronizado</span>
-                </div>
-
-                <p className="text-xs color-text-secondary leading-relaxed m-0">
-                  O workspace possui persistência atômica transacional no servidor com suporte a espelhamento contínuo
-                  em PostgreSQL gerenciado via Supabase.
-                </p>
-
-                <div className="pt-2 flex gap-2">
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm flex-1"
-                    onClick={() => navigateTo('hoje')}
-                  >
-                    <i className="fa-solid fa-gauge-high mr-1" aria-hidden="true" /> Ir para o Painel
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm flex-1"
-                    onClick={() => navigateTo('pesquisas')}
-                  >
-                    <i className="fa-solid fa-clipboard-list mr-1" aria-hidden="true" /> Ver Pesquisas
-                  </button>
-                </div>
-              </div>
             </div>
             )}
           </div>

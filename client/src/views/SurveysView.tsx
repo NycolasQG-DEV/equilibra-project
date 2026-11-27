@@ -1,9 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { get, post } from '../core/api';
 import { GuidedEmptyState } from '../components/GuidedEmptyState';
 import type { Survey } from '../../../types';
 
 interface SurveysViewProps {
   surveys: Survey[];
+  selectedSurveyId?: string;
+  onBackToList?: () => void;
+  onSurveysChanged?: () => Promise<void> | void;
   onCreateNew: () => void;
   onOpenSurvey: (id: string) => void;
   onDeleteSurvey: (id: string) => void;
@@ -20,6 +24,9 @@ const cleanSurveyTitle = (title: string, cycle?: string) => {
 
 export const SurveysView: React.FC<SurveysViewProps> = ({
   surveys,
+  selectedSurveyId,
+  onBackToList,
+  onSurveysChanged,
   onCreateNew,
   onOpenSurvey,
   onDeleteSurvey,
@@ -30,6 +37,92 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
   const [surveyToDelete, setSurveyToDelete] = useState<Survey | null>(null);
   const [deleteSecondsLeft, setDeleteSecondsLeft] = useState(4);
   const [deleteProgress, setDeleteProgress] = useState(0);
+
+  // Estado da tela de detalhe da pesquisa
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailActionBusy, setDetailActionBusy] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [detailFeedback, setDetailFeedback] = useState<string | null>(null);
+  const [participation, setParticipation] = useState<{
+    invited?: number;
+    answered?: number;
+    rate?: number;
+    link?: string;
+  } | null>(null);
+
+  const selectedSurvey = selectedSurveyId
+    ? surveys.find((s) => s.id === selectedSurveyId) || null
+    : null;
+
+  useEffect(() => {
+    setDetailError(null);
+    setDetailFeedback(null);
+    setParticipation(null);
+    if (!selectedSurvey || selectedSurvey.status !== 'open') return;
+    setDetailLoading(true);
+    get<any>(`/surveys/${selectedSurvey.id}/participation`)
+      .then((data) => {
+        if (data) {
+          setParticipation({
+            invited: data.invited ?? selectedSurvey.totalMembersCount ?? 0,
+            answered: data.answered ?? selectedSurvey.responseCount ?? 0,
+            rate: data.rate ?? 0,
+            link: data.link,
+          });
+        }
+      })
+      .catch(() => {})
+      .finally(() => setDetailLoading(false));
+  }, [selectedSurvey?.id, selectedSurvey?.status]);
+
+  const handleOpenCollection = async (survey: Survey) => {
+    try {
+      setDetailActionBusy(true);
+      setDetailError(null);
+      await post(`/surveys/${survey.id}/open`, {});
+      setDetailFeedback('Coleta aberta com sucesso! Os convites foram gerados.');
+      if (onSurveysChanged) await onSurveysChanged();
+    } catch (err: any) {
+      setDetailError(err?.message || 'Não foi possível abrir a coleta.');
+    } finally {
+      setDetailActionBusy(false);
+    }
+  };
+
+  const handleDispatchEmail = async (survey: Survey) => {
+    try {
+      setDetailActionBusy(true);
+      setDetailError(null);
+      const res = await post<{ message?: string }>(`/surveys/${survey.id}/dispatch-email`, {});
+      setDetailFeedback(res?.message || 'Disparo de e-mails concluído.');
+    } catch (err: any) {
+      setDetailError(err?.message || 'Erro ao disparar e-mails.');
+    } finally {
+      setDetailActionBusy(false);
+    }
+  };
+
+  const handleCloseCollection = async (survey: Survey) => {
+    try {
+      setDetailActionBusy(true);
+      setDetailError(null);
+      await post(`/surveys/${survey.id}/close`, { confirmEarlyClose: true });
+      setDetailFeedback('Coleta encerrada e diagnóstico gerado!');
+      if (onSurveysChanged) await onSurveysChanged();
+    } catch (err: any) {
+      setDetailError(err?.message || 'Não foi possível encerrar a coleta.');
+    } finally {
+      setDetailActionBusy(false);
+    }
+  };
+
+  const handleCopySurveyLink = (surveyId: string) => {
+    const url = `${window.location.origin}/responder/${surveyId}`;
+    navigator.clipboard.writeText(url).then(() => {
+      setDetailFeedback('Link copiado para a área de transferência.');
+      setTimeout(() => setDetailFeedback(null), 3000);
+    });
+  };
 
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -75,7 +168,144 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
       }
     }, 50);
 
-    return () => clearInterval(interval);
+    if (selectedSurvey) {
+    const invited = participation?.invited ?? selectedSurvey.totalMembersCount ?? 0;
+    const answered = participation?.answered ?? selectedSurvey.responseCount ?? 0;
+    const rate = invited > 0 ? Math.round((answered / invited) * 100) : 0;
+
+    return (
+      <div className="p-6 max-w-4xl mx-auto space-y-6">
+        <div>
+          {onBackToList && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs mb-2"
+              style={{ paddingLeft: 0, color: 'var(--color-text-muted)' }}
+              onClick={onBackToList}
+            >
+              <i className="fa-solid fa-arrow-left mr-1.5" aria-hidden="true" /> Voltar para Pesquisas
+            </button>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="page-title">{cleanSurveyTitle(selectedSurvey.title, selectedSurvey.cycle)}</h1>
+              <p className="page-subtitle">
+                {selectedSurvey.cycle} · {selectedSurvey.model}
+              </p>
+            </div>
+            <span className={`badge ${selectedSurvey.status === 'open' ? 'badge-success' : selectedSurvey.status === 'closed' ? 'badge-neutral' : 'badge-warning'}`}>
+              {selectedSurvey.status === 'open' ? 'Coleta Ativa' : selectedSurvey.status === 'closed' ? 'Encerrada' : 'Rascunho'}
+            </span>
+          </div>
+        </div>
+
+        {detailError && (
+          <div className="alert alert-danger text-xs p-3 rounded-lg flex items-center gap-2">
+            <i className="fa-solid fa-triangle-exclamation" aria-hidden="true" />
+            <span>{detailError}</span>
+          </div>
+        )}
+        {detailFeedback && (
+          <div className="alert alert-success text-xs p-3 rounded-lg flex items-center gap-2">
+            <i className="fa-solid fa-circle-check" aria-hidden="true" />
+            <span>{detailFeedback}</span>
+          </div>
+        )}
+
+        <div className="card p-6 bg-surface border border-border space-y-5">
+          {selectedSurvey.status === 'draft' && (
+            <>
+              <div>
+                <h2 className="text-sm font-semibold color-text-primary m-0">Pronta para iniciar</h2>
+                <p className="text-xs color-text-secondary mt-1 mb-0">
+                  Ao abrir a coleta, os convites individuais anônimos serão gerados para os {invited} colaboradores vinculados aos setores selecionados.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={detailActionBusy}
+                  onClick={() => handleOpenCollection(selectedSurvey)}
+                >
+                  <i className="fa-solid fa-play mr-1.5" aria-hidden="true" />
+                  {detailActionBusy ? 'Abrindo coleta...' : 'Abrir Coleta & Gerar Convites'}
+                </button>
+              </div>
+            </>
+          )}
+
+          {selectedSurvey.status === 'open' && (
+            <>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold color-text-primary">Adesão da coleta</span>
+                  <span className="color-text-secondary">
+                    {detailLoading ? 'Carregando...' : `${answered} de ${invited} respostas (${rate}%)`}
+                  </span>
+                </div>
+                <div className="w-full h-2 rounded-full bg-surface-subtle overflow-hidden">
+                  <div className="h-full bg-primary transition-all duration-300" style={{ width: `${rate}%` }} />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2 pt-2 border-t border-border">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => handleCopySurveyLink(selectedSurvey.id)}
+                >
+                  <i className="fa-solid fa-link mr-1.5" aria-hidden="true" /> Copiar Link da Pesquisa
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={detailActionBusy}
+                  onClick={() => handleDispatchEmail(selectedSurvey)}
+                >
+                  <i className="fa-solid fa-envelope mr-1.5" aria-hidden="true" /> Disparar por E-mail
+                </button>
+                <a
+                  href={`/api/surveys/${selectedSurvey.id}/invitation-links/export`}
+                  className="btn btn-secondary btn-sm no-underline"
+                >
+                  <i className="fa-solid fa-file-csv mr-1.5" aria-hidden="true" /> Exportar Links (CSV)
+                </a>
+                <button
+                  type="button"
+                  className="btn btn-warning btn-sm"
+                  disabled={detailActionBusy}
+                  onClick={() => handleCloseCollection(selectedSurvey)}
+                >
+                  <i className="fa-solid fa-flag-checkered mr-1.5" aria-hidden="true" /> Encerrar &amp; Gerar Diagnóstico
+                </button>
+              </div>
+            </>
+          )}
+
+          {selectedSurvey.status === 'closed' && (
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="text-sm font-semibold color-text-primary m-0">Coleta encerrada</h2>
+                <p className="text-xs color-text-secondary mt-1 mb-0">
+                  Total de {answered} respostas registradas para este ciclo.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => onViewResults(selectedSurvey.id)}
+              >
+                <i className="fa-solid fa-chart-column mr-1.5" aria-hidden="true" /> Ver Diagnóstico →
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return () => clearInterval(interval);
   }, [surveyToDelete]);
 
   const filteredSurveys = surveys.filter((s) => {
@@ -86,6 +316,143 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
       s.model.toLowerCase().includes(search.toLowerCase());
     return matchesFilter && matchesSearch;
   });
+
+  if (selectedSurvey) {
+    const invited = participation?.invited ?? selectedSurvey.totalMembersCount ?? 0;
+    const answered = participation?.answered ?? selectedSurvey.responseCount ?? 0;
+    const rate = invited > 0 ? Math.round((answered / invited) * 100) : 0;
+
+    return (
+      <div className="p-6 max-w-4xl mx-auto space-y-6">
+        <div>
+          {onBackToList && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs mb-2"
+              style={{ paddingLeft: 0, color: 'var(--color-text-muted)' }}
+              onClick={onBackToList}
+            >
+              <i className="fa-solid fa-arrow-left mr-1.5" aria-hidden="true" /> Voltar para Pesquisas
+            </button>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="page-title">{cleanSurveyTitle(selectedSurvey.title, selectedSurvey.cycle)}</h1>
+              <p className="page-subtitle">
+                {selectedSurvey.cycle} · {selectedSurvey.model}
+              </p>
+            </div>
+            <span className={`badge ${selectedSurvey.status === 'open' ? 'badge-success' : selectedSurvey.status === 'closed' ? 'badge-neutral' : 'badge-warning'}`}>
+              {selectedSurvey.status === 'open' ? 'Coleta Ativa' : selectedSurvey.status === 'closed' ? 'Encerrada' : 'Rascunho'}
+            </span>
+          </div>
+        </div>
+
+        {detailError && (
+          <div className="alert alert-danger text-xs p-3 rounded-lg flex items-center gap-2">
+            <i className="fa-solid fa-triangle-exclamation" aria-hidden="true" />
+            <span>{detailError}</span>
+          </div>
+        )}
+        {detailFeedback && (
+          <div className="alert alert-success text-xs p-3 rounded-lg flex items-center gap-2">
+            <i className="fa-solid fa-circle-check" aria-hidden="true" />
+            <span>{detailFeedback}</span>
+          </div>
+        )}
+
+        <div className="card p-6 bg-surface border border-border space-y-5">
+          {selectedSurvey.status === 'draft' && (
+            <>
+              <div>
+                <h2 className="text-sm font-semibold color-text-primary m-0">Pronta para iniciar</h2>
+                <p className="text-xs color-text-secondary mt-1 mb-0">
+                  Ao abrir a coleta, os convites individuais anônimos serão gerados para os {invited} colaboradores vinculados aos setores selecionados.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={detailActionBusy}
+                  onClick={() => handleOpenCollection(selectedSurvey)}
+                >
+                  <i className="fa-solid fa-play mr-1.5" aria-hidden="true" />
+                  {detailActionBusy ? 'Abrindo coleta...' : 'Abrir Coleta & Gerar Convites'}
+                </button>
+              </div>
+            </>
+          )}
+
+          {selectedSurvey.status === 'open' && (
+            <>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold color-text-primary">Adesão da coleta</span>
+                  <span className="color-text-secondary">
+                    {detailLoading ? 'Carregando...' : `${answered} de ${invited} respostas (${rate}%)`}
+                  </span>
+                </div>
+                <div className="w-full h-2 rounded-full bg-surface-subtle overflow-hidden">
+                  <div className="h-full bg-primary transition-all duration-300" style={{ width: `${rate}%` }} />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2 pt-2 border-t border-border">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => handleCopySurveyLink(selectedSurvey.id)}
+                >
+                  <i className="fa-solid fa-link mr-1.5" aria-hidden="true" /> Copiar Link da Pesquisa
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={detailActionBusy}
+                  onClick={() => handleDispatchEmail(selectedSurvey)}
+                >
+                  <i className="fa-solid fa-envelope mr-1.5" aria-hidden="true" /> Disparar por E-mail
+                </button>
+                <a
+                  href={`/api/surveys/${selectedSurvey.id}/invitation-links/export`}
+                  className="btn btn-secondary btn-sm no-underline"
+                >
+                  <i className="fa-solid fa-file-csv mr-1.5" aria-hidden="true" /> Exportar Links (CSV)
+                </a>
+                <button
+                  type="button"
+                  className="btn btn-warning btn-sm"
+                  disabled={detailActionBusy}
+                  onClick={() => handleCloseCollection(selectedSurvey)}
+                >
+                  <i className="fa-solid fa-flag-checkered mr-1.5" aria-hidden="true" /> Encerrar &amp; Gerar Diagnóstico
+                </button>
+              </div>
+            </>
+          )}
+
+          {selectedSurvey.status === 'closed' && (
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="text-sm font-semibold color-text-primary m-0">Coleta encerrada</h2>
+                <p className="text-xs color-text-secondary mt-1 mb-0">
+                  Total de {answered} respostas registradas para este ciclo.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => onViewResults(selectedSurvey.id)}
+              >
+                <i className="fa-solid fa-chart-column mr-1.5" aria-hidden="true" /> Ver Diagnóstico →
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 max-w-7xl mx-auto" ref={containerRef}>
