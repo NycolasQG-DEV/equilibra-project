@@ -52,7 +52,11 @@ export const AuthView: React.FC<AuthViewProps> = ({ initialMode = 'login', onBac
       setError('Você precisa aceitar os Termos de Uso e a Política de Privacidade (LGPD).');
       return;
     }
-    if (password.length < 10) {
+    if (mode === 'login' && !password) {
+      setError('Informe sua senha.');
+      return;
+    }
+    if (mode === 'register' && password.length < 10) {
       setError('A senha deve ter pelo menos 10 caracteres.');
       return;
     }

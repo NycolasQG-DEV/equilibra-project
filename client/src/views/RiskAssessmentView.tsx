@@ -341,11 +341,7 @@ export const RiskAssessmentView: React.FC = () => {
           icon="fa-shield-halved"
           title="Nenhum risco registrado na matriz 5×5"
           description="Classifique fatores psicossociais identificados nas escutas ou em inspeções de campo para compor o inventário do PGR."
-          steps={[
-            { label: 'Selecione um fator observado ou relatório concluído.' },
-            { label: 'Defina Severidade × Probabilidade na matriz 5×5.' },
-            { label: 'Registre a decisão técnica para gerar ações no Plano 5W2H.' },
-          ]}
+          hint="Defina Severidade × Probabilidade na matriz 5×5 e registre a decisão técnica para gerar ações."
           primaryAction={{
             label: 'Registrar Primeiro Achado',
             icon: 'fa-plus',

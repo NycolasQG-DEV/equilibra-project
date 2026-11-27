@@ -64,6 +64,11 @@ export const ActionsView: React.FC<ActionsViewProps> = () => {
       setError('Preencha os campos obrigatórios (Título, O quê, Quem).');
       return;
     }
+    const today = new Date().toISOString().split('T')[0];
+    if (dueDate < today) {
+      setError('O prazo final não pode ser uma data passada.');
+      return;
+    }
 
     try {
       setSubmitting(true);
@@ -223,11 +228,7 @@ export const ActionsView: React.FC<ActionsViewProps> = () => {
           icon="fa-list-check"
           title="Nenhuma medida no Plano de Ação 5W2H"
           description="Transforme achados de risco e hipóteses do diagnóstico em planos de ação rastreáveis com responsável, prazo e verificação de eficácia."
-          steps={[
-            { label: 'Crie uma ação manualmente ou adote propostas direto do Diagnóstico.' },
-            { label: 'Mova os cards entre Planejada, Em Execução e Concluída.' },
-            { label: 'Anexe evidências e registre a eficácia para o dossiê NR-1.' },
-          ]}
+          hint="Mova os cards entre as etapas, anexe evidências e registre a eficácia para o dossiê NR-1."
           primaryAction={{
             label: 'Criar Primeira Ação 5W2H',
             icon: 'fa-plus',
@@ -418,6 +419,7 @@ export const ActionsView: React.FC<ActionsViewProps> = () => {
                     type="date"
                     className="input w-full text-xs"
                     value={dueDate}
+                    min={new Date().toISOString().split('T')[0]}
                     onChange={(e) => setDueDate(e.target.value)}
                     required
                   />

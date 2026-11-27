@@ -97,9 +97,9 @@ const App: React.FC = () => {
   const [authLoading, setAuthLoading] = useState(initialUrl.route !== 'responder');
   const [surveys, setSurveys] = useState<Survey[]>([]);
   const [surveyModalOpen, setSurveyModalOpen] = useState(false);
-  const [actionModalOpen, setActionModalOpen] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [settingsTab, setSettingsTab] = useState<'account' | 'billing'>('account');
+  const [surveyGuardToast, setSurveyGuardToast] = useState<string | null>(null);
 
   // ───── 1. Ouvir evento de navegação nativa do navegador (Popstate / Voltar / Avançar) ─────
   useEffect(() => {
@@ -137,6 +137,31 @@ const App: React.FC = () => {
       window.history.pushState(null, '', path);
     }
   }, []);
+
+  // Guard: verifica se há colaboradores/setores antes de abrir modal de pesquisa
+  const handleOpenNewSurvey = useCallback(async () => {
+    try {
+      const [members, groups] = await Promise.all([
+        get<any[]>('/members'),
+        get<any[]>('/groups'),
+      ]);
+      const hasMembers = Array.isArray(members) && members.length > 0;
+      const hasGroups = Array.isArray(groups) && groups.some((g: any) => !g.isDefault);
+      if (!hasMembers || !hasGroups) {
+        setSurveyGuardToast(
+          !hasMembers
+            ? 'Cadastre ao menos um colaborador antes de criar uma pesquisa.'
+            : 'Crie ao menos um setor ou GHE antes de criar uma pesquisa.',
+        );
+        setTimeout(() => setSurveyGuardToast(null), 5000);
+        navigateTo('organizacao');
+        return;
+      }
+    } catch {
+      // Se falhar a verificação, deixa abrir o modal normalmente
+    }
+    setSurveyModalOpen(true);
+  }, [navigateTo]);
 
   // ───── 3. Carregar surveys e organizações ─────
   const loadSurveys = useCallback(async () => {
@@ -331,8 +356,8 @@ const App: React.FC = () => {
           <TodayView
             user={user}
             onNavigate={(r) => navigateTo(r)}
-            onOpenNewSurvey={() => setSurveyModalOpen(true)}
-            onOpenNewAction={() => setActionModalOpen(true)}
+            onOpenNewSurvey={handleOpenNewSurvey}
+            onOpenNewAction={() => navigateTo('acoes')}
           />
         );
 
@@ -340,7 +365,7 @@ const App: React.FC = () => {
         return (
           <SurveysView
             surveys={surveys}
-            onCreateNew={() => setSurveyModalOpen(true)}
+            onCreateNew={handleOpenNewSurvey}
             onOpenSurvey={(id) => navigateTo('pesquisas', id)}
             onDeleteSurvey={handleDeleteSurvey}
             onViewResults={(id) => navigateTo('resultados', id)}
@@ -644,7 +669,7 @@ const App: React.FC = () => {
           <TodayView
             user={user}
             onNavigate={(r) => navigateTo(r)}
-            onOpenNewSurvey={() => setSurveyModalOpen(true)}
+            onOpenNewSurvey={handleOpenNewSurvey}
             onOpenNewAction={() => navigateTo('acoes')}
           />
         );
@@ -653,6 +678,41 @@ const App: React.FC = () => {
 
   return (
     <>
+      {surveyGuardToast && (
+        <div
+          role="alert"
+          style={{
+            position: 'fixed',
+            top: 20,
+            right: 20,
+            zIndex: 9999,
+            maxWidth: 380,
+            padding: '12px 16px',
+            borderRadius: 10,
+            background: 'var(--color-warning-bg)',
+            border: '1px solid var(--color-warning-border)',
+            color: 'var(--color-warning-text)',
+            fontSize: 13,
+            fontWeight: 600,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            boxShadow: 'var(--shadow-lg)',
+          }}
+        >
+          <i className="fa-solid fa-triangle-exclamation" aria-hidden="true" />
+          <span style={{ flex: 1 }}>{surveyGuardToast}</span>
+          <button
+            type="button"
+            onClick={() => setSurveyGuardToast(null)}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', padding: 2 }}
+            aria-label="Fechar aviso"
+          >
+            <i className="fa-solid fa-xmark" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       <Shell
         currentRoute={route === 'planos' ? 'configuracoes' : route}
         user={user}

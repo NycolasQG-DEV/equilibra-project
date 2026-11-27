@@ -42,12 +42,16 @@ export const SurveyCreateModal: React.FC<SurveyCreateModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setStep(1);
+      setTitle('');
+      setCycle(`Ciclo ${new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}`);
+      setSelectedGroups([]);
+      setDurationDays(30);
       setError(null);
       get<Group[]>('/groups')
         .then((data) => {
           if (Array.isArray(data)) {
             setGroups(data);
-            if (data.length > 0 && selectedGroups.length === 0) {
+            if (data.length > 0) {
               setSelectedGroups([data[0].id]);
             }
           }
@@ -81,6 +85,15 @@ export const SurveyCreateModal: React.FC<SurveyCreateModalProps> = ({
     if (step === 2) {
       if (selectedGroups.length === 0) {
         setError('Selecione pelo menos um setor ou GHE participante.');
+        return;
+      }
+      const uniqueMembers = new Set(
+        groups
+          .filter((g) => selectedGroups.includes(g.id))
+          .flatMap((g) => g.memberIds || [])
+      );
+      if (uniqueMembers.size === 0) {
+        setError('Os setores selecionados não possuem colaboradores vinculados. Cadastre ou vincule pessoas na aba Equipe.');
         return;
       }
       setStep(3);
@@ -128,6 +141,7 @@ export const SurveyCreateModal: React.FC<SurveyCreateModalProps> = ({
   };
 
   const selectedGroupObjects = groups.filter((g) => selectedGroups.includes(g.id));
+  const uniqueMemberCount = new Set(selectedGroupObjects.flatMap((g) => g.memberIds || [])).size;
 
   return (
     <div className="dialog-overlay" role="dialog" aria-modal="true">
@@ -229,26 +243,34 @@ export const SurveyCreateModal: React.FC<SurveyCreateModalProps> = ({
                     Nenhum setor encontrado. Cadastre colaboradores e setores na aba <strong>Equipe &amp; GHEs</strong>.
                   </div>
                 ) : (
-                  <div className="flex flex-wrap gap-2">
-                    {groups.map((group) => {
-                      const isSelected = selectedGroups.includes(group.id);
-                      const count = group.memberIds?.length || 0;
-                      return (
-                        <button
-                          type="button"
-                          key={group.id}
-                          className={`btn btn-xs ${isSelected ? 'btn-primary' : 'btn-secondary'}`}
-                          onClick={() => toggleGroup(group.id)}
-                        >
-                          <i
-                            className={`fa-solid ${isSelected ? 'fa-check' : 'fa-plus'} mr-1 text-[10px]`}
-                            aria-hidden="true"
-                          />
-                          {group.name} ({count})
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <>
+                    <div className="flex flex-wrap gap-2">
+                      {groups.map((group) => {
+                        const isSelected = selectedGroups.includes(group.id);
+                        const count = group.memberIds?.length || 0;
+                        return (
+                          <button
+                            type="button"
+                            key={group.id}
+                            className={`btn btn-xs ${isSelected ? 'btn-primary' : 'btn-secondary'}`}
+                            onClick={() => toggleGroup(group.id)}
+                          >
+                            <i
+                              className={`fa-solid ${isSelected ? 'fa-check' : 'fa-plus'} mr-1 text-[10px]`}
+                              aria-hidden="true"
+                            />
+                            {group.name} ({count})
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {selectedGroups.length > 0 && uniqueMemberCount > 0 && uniqueMemberCount < 5 && (
+                      <div className="mt-2.5 p-2.5 rounded-lg bg-warning-bg border border-warning-border text-[11px] text-warning-text">
+                        <i className="fa-solid fa-circle-info mr-1.5" aria-hidden="true" />
+                        Você selecionou <strong>{uniqueMemberCount}</strong> {uniqueMemberCount === 1 ? 'colaborador único' : 'colaboradores únicos'}. O rascunho será salvo, mas para abrir a coleta serão necessários ao menos <strong>5</strong>.
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             </div>
@@ -312,7 +334,7 @@ export const SurveyCreateModal: React.FC<SurveyCreateModalProps> = ({
               </button>
             )}
 
-            <button type="submit" className="btn btn-primary btn-sm" disabled={submitting}>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={submitting || (step === 2 && groups.length === 0)}>
               {step < 3 ? (
                 <>Continuar <i className="fa-solid fa-arrow-right ml-1" aria-hidden="true" /></>
               ) : submitting ? (

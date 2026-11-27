@@ -147,11 +147,7 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
             icon="fa-clipboard-list"
             title="Inicie seu primeiro ciclo de escuta HSE-IT"
             description="A coleta anônima é a base para mapear fatores de risco psicossocial e alimentar o PGR com segurança."
-            steps={[
-              { label: 'Confirme que o setor tem pelo menos 5 colaboradores cadastrados.' },
-              { label: 'Crie a coleta em 3 passos simples e dispare os links seguros.' },
-              { label: 'Acompanhe a adesão em tempo real e gere o diagnóstico ao encerrar.' },
-            ]}
+            hint="Confirme que os setores têm ao menos 5 colaboradores para liberar relatórios segmentados."
             primaryAction={{
               label: 'Iniciar Primeira Coleta',
               icon: 'fa-plus',

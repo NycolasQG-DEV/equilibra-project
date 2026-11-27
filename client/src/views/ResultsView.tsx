@@ -196,11 +196,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
           icon="fa-chart-pie"
           title="Nenhum diagnóstico consolidado ainda"
           description="Os relatórios com semáforo por dimensão e hipóteses técnicas são gerados automaticamente ao encerrar um ciclo de pesquisa."
-          steps={[
-            { label: 'Abra uma coleta de pesquisa para os setores desejados.' },
-            { label: 'Aguarde atingir o quórum mínimo (≥ 5 respostas) e encerre o ciclo.' },
-            { label: 'Explore o diagnóstico, exporte PDF/Excel e envie achados para o PGR.' },
-          ]}
+          hint="Abra uma coleta, atinja o quórum mínimo (≥ 5 respostas) e encerre o ciclo para gerar o diagnóstico."
           primaryAction={
             onNavigateToSurveys
               ? { label: 'Ir para Pesquisas', icon: 'fa-clipboard-list', onClick: onNavigateToSurveys }
