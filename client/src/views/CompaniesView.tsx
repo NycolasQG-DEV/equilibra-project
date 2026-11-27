@@ -155,28 +155,36 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
   });
 
   return (
-    <div className="min-h-screen bg-surface-subtle">
-      {/* Topbar do Menu de Empresas (fora do painel principal) */}
-      <header className="bg-surface border-b border-border">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-primary text-white flex items-center justify-center text-sm shadow-xs">
+    <div style={{ minHeight: '100vh', background: 'var(--color-bg)', display: 'flex', flexDirection: 'column' }}>
+      {/* Barra superior minimalista */}
+      <header style={{ borderBottom: '1px solid var(--color-border)', background: 'var(--color-surface)' }}>
+        <div style={{ maxWidth: 820, margin: '0 auto', padding: '0 24px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{
+              width: 32, height: 32, borderRadius: 8,
+              background: 'var(--color-primary)', color: '#fff',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13,
+            }}>
               <i className="fa-solid fa-scale-balanced" aria-hidden="true" />
             </div>
-            <div>
-              <div className="font-bold text-sm color-text-primary leading-tight">Equilibra</div>
-              <div className="text-[11px] color-text-muted">Seleção de Empresa</div>
-            </div>
+            <span style={{ fontWeight: 700, fontSize: 15, color: 'var(--color-text-primary)', letterSpacing: '-0.02em' }}>
+              Equilibra
+            </span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             {user && (
-              <span className="text-xs color-text-secondary hidden sm:inline">
+              <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }} className="hidden sm:inline">
                 {user.name}
               </span>
             )}
             {onLogout && (
-              <button type="button" className="btn btn-ghost btn-sm text-xs" onClick={onLogout}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs"
+                onClick={onLogout}
+                style={{ color: 'var(--color-text-secondary)' }}
+              >
                 <i className="fa-solid fa-right-from-bracket mr-1.5" aria-hidden="true" />
                 Sair
               </button>
@@ -185,168 +193,214 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
         </div>
       </header>
 
-      <div className="p-6 max-w-6xl mx-auto space-y-6">
-        {/* Header */}
-        <div className="page-header">
+      {/* Conteúdo centralizado e focado */}
+      <main style={{ flex: 1, width: '100%', maxWidth: 820, margin: '0 auto', padding: '48px 24px 64px' }}>
+        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 28 }}>
           <div>
-            <h1 className="page-title">Escolha uma empresa para abrir o painel</h1>
-            <p className="page-subtitle">
-              Cada empresa possui equipe, setores, pesquisas e relatórios NR-1 totalmente isolados.
+            <p style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-primary)', margin: '0 0 6px' }}>
+              Ambientes de Trabalho
+            </p>
+            <h1 style={{ fontSize: 24, fontWeight: 700, color: 'var(--color-text-primary)', letterSpacing: '-0.025em', margin: 0 }}>
+              Selecione uma empresa
+            </h1>
+            <p style={{ fontSize: 13, color: 'var(--color-text-secondary)', margin: '4px 0 0' }}>
+              Acesse o painel NR-1 de uma organização ou cadastre um novo CNPJ.
             </p>
           </div>
+
           <button type="button" className="btn btn-primary btn-sm" onClick={openCreateModal}>
-            <i className="fa-solid fa-plus mr-1.5" aria-hidden="true" /> Nova Empresa (CNPJ)
+            <i className="fa-solid fa-plus mr-1.5" aria-hidden="true" /> Nova Empresa
           </button>
         </div>
 
-      {error && (
-        <div className="alert alert-danger text-xs p-3 rounded-lg flex items-center gap-2">
-          <i className="fa-solid fa-triangle-exclamation" aria-hidden="true" />
-          <span>{error}</span>
-        </div>
-      )}
-      {success && (
-        <div className="alert alert-success text-xs p-3 rounded-lg flex items-center gap-2">
-          <i className="fa-solid fa-circle-check" aria-hidden="true" />
-          <span>{success}</span>
-        </div>
-      )}
+        {error && (
+          <div className="alert alert-danger text-xs p-3 rounded-lg flex items-center gap-2 mb-4">
+            <i className="fa-solid fa-triangle-exclamation" aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+        )}
+        {success && (
+          <div className="alert alert-success text-xs p-3 rounded-lg flex items-center gap-2 mb-4">
+            <i className="fa-solid fa-circle-check" aria-hidden="true" />
+            <span>{success}</span>
+          </div>
+        )}
 
-      {/* KPIs */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="stat-card">
-          <div className="stat-card-icon" style={{ backgroundColor: 'var(--color-primary-subtle)', color: 'var(--color-primary)', borderColor: 'var(--color-primary-border)' }}>
-            <i className="fa-solid fa-building" aria-hidden="true" />
+        {/* Busca aparece apenas quando faz sentido (> 3 empresas) */}
+        {companies.length > 3 && (
+          <div style={{ position: 'relative', marginBottom: 16 }}>
+            <i
+              className="fa-solid fa-magnifying-glass"
+              aria-hidden="true"
+              style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', fontSize: 12, color: 'var(--color-text-muted)', pointerEvents: 'none' }}
+            />
+            <input
+              type="text"
+              className="input text-xs w-full pl-8"
+              placeholder="Filtrar por razão social, CNPJ ou CNAE..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
           </div>
-          <div>
-            <div className="stat-card-value">{companies.length}</div>
-            <div className="stat-card-label">Empresas na Carteira</div>
-          </div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-card-icon" style={{ backgroundColor: 'var(--color-surface-subtle)', color: 'var(--color-text-secondary)' }}>
-            <i className="fa-solid fa-id-card" aria-hidden="true" />
-          </div>
-          <div>
-            <div className="stat-card-value">{companies.filter((c) => Boolean(c.cnpj)).length}</div>
-            <div className="stat-card-label">Com CNPJ Informado</div>
-          </div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-card-icon" style={{ backgroundColor: 'var(--color-success-bg)', color: 'var(--color-success)', borderColor: 'var(--color-success-border)' }}>
-            <i className="fa-solid fa-user-doctor" aria-hidden="true" />
-          </div>
-          <div>
-            <div className="stat-card-value" style={{ color: 'var(--color-success)' }}>
-              {companies.filter((c) => Boolean(c.technicalResponsible?.name)).length}
-            </div>
-            <div className="stat-card-label">Com Responsável Técnico</div>
-          </div>
-        </div>
-      </div>
+        )}
 
-      {/* Busca */}
-      <div className="toolbar">
-        <div className="text-xs color-text-secondary font-medium">
-          Mostrando {filtered.length} {filtered.length === 1 ? 'empresa' : 'empresas'}
-        </div>
-        <div className="toolbar-search relative">
-          <i className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs color-text-muted pointer-events-none" aria-hidden="true" style={{ transform: 'translateY(-50%)' }} />
-          <input
-            type="text"
-            className="input text-xs w-full pl-8"
-            placeholder="Buscar por nome, CNPJ ou CNAE..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+        {/* Lista de Empresas em formato diretório executivo */}
+        {loading ? (
+          <div className="space-y-3">
+            <div className="skeleton h-20 rounded-xl" />
+            <div className="skeleton h-20 rounded-xl" />
+          </div>
+        ) : filtered.length === 0 ? (
+          <GuidedEmptyState
+            icon="fa-building"
+            title="Nenhuma empresa encontrada"
+            description={
+              search.trim()
+                ? 'Nenhuma empresa corresponde ao filtro informado.'
+                : 'Cadastre sua primeira empresa para gerenciar equipe, setores e pesquisas.'
+            }
+            primaryAction={
+              search.trim()
+                ? { label: 'Limpar busca', icon: 'fa-xmark', onClick: () => setSearch('') }
+                : { label: 'Nova Empresa', icon: 'fa-plus', onClick: openCreateModal }
+            }
           />
-        </div>
-      </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {filtered.map((c) => {
+              const isSelected = c.id === activeOrgId;
+              const initials = c.name
+                .trim()
+                .split(/\s+/)
+                .map((w) => w[0])
+                .slice(0, 2)
+                .join('')
+                .toUpperCase() || 'E';
 
-      {/* Lista de Empresas */}
-      {loading ? (
-        <div className="skeleton h-48 rounded-xl" />
-      ) : filtered.length === 0 ? (
-        <GuidedEmptyState
-          icon="fa-building"
-          title="Nenhuma empresa encontrada"
-          description={
-            search.trim()
-              ? 'Nenhuma empresa corresponde ao filtro informado.'
-              : 'Cadastre as empresas clientes ou filiais para gerenciar equipes e coletas de forma isolada.'
-          }
-          primaryAction={
-            search.trim()
-              ? { label: 'Limpar busca', icon: 'fa-xmark', onClick: () => setSearch('') }
-              : { label: 'Nova Empresa', icon: 'fa-plus', onClick: openCreateModal }
-          }
-        />
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered.map((c) => {
-            const isSelected = c.id === activeOrgId;
-            return (
-              <div
-                key={c.id}
-                className={`card p-5 bg-surface border space-y-3 flex flex-col justify-between ${
-                  isSelected ? 'border-primary ring-2 ring-primary/15' : 'border-border'
-                }`}
-              >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 mb-1">
-                        <span className={`badge text-[10px] ${c.isPrimary ? 'badge-primary' : 'badge-neutral'}`}>
+              const metaParts = [
+                c.cnpj ? `CNPJ ${c.cnpj}` : null,
+                c.cnae ? `CNAE ${c.cnae}` : null,
+                `Grau de Risco ${c.riskGrade || 2}`,
+                c.technicalResponsible?.name ? `RT: ${c.technicalResponsible.name}` : null,
+              ].filter(Boolean);
+
+              return (
+                <div
+                  key={c.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 16,
+                    padding: '16px 20px',
+                    background: 'var(--color-surface)',
+                    borderRadius: 12,
+                    border: `1px solid ${isSelected ? 'var(--color-primary-border)' : 'var(--color-border)'}`,
+                    boxShadow: 'var(--shadow-xs)',
+                    transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0, flex: 1 }}>
+                    {/* Monograma da empresa */}
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        width: 42,
+                        height: 42,
+                        borderRadius: 10,
+                        flexShrink: 0,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: 13,
+                        fontWeight: 700,
+                        letterSpacing: '0.02em',
+                        background: c.isPrimary ? 'var(--color-primary-subtle)' : 'var(--color-surface-subtle)',
+                        color: c.isPrimary ? 'var(--color-primary)' : 'var(--color-text-secondary)',
+                        border: `1px solid ${c.isPrimary ? 'var(--color-primary-border)' : 'var(--color-border)'}`,
+                      }}
+                    >
+                      {initials}
+                    </div>
+
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <h2
+                          style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}
+                          className="truncate"
+                          title={c.name}
+                        >
+                          {c.name}
+                        </h2>
+                        <span style={{
+                          fontSize: 11,
+                          fontWeight: 500,
+                          color: c.isPrimary ? 'var(--color-primary)' : 'var(--color-text-muted)',
+                          background: c.isPrimary ? 'var(--color-primary-subtle)' : 'var(--color-surface-subtle)',
+                          padding: '1px 8px',
+                          borderRadius: 999,
+                        }}>
                           {c.isPrimary ? 'Principal' : 'Cliente'}
                         </span>
-                        <span className="badge badge-neutral text-[10px]">GR {c.riskGrade || 2}</span>
-                        {isSelected && <span className="badge badge-success text-[10px]">Última acessada</span>}
                       </div>
-                      <h3 className="font-semibold text-sm color-text-primary m-0 truncate" title={c.name}>
-                        {c.name}
-                      </h3>
+
+                      <p style={{ fontSize: 12, color: 'var(--color-text-muted)', margin: '3px 0 0' }} className="truncate">
+                        {metaParts.join(' · ')}
+                      </p>
                     </div>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                     <button
                       type="button"
                       className="btn btn-ghost btn-xs"
                       onClick={() => openEditModal(c)}
                       title="Editar dados da empresa"
                       aria-label={`Editar ${c.name}`}
+                      style={{ color: 'var(--color-text-muted)' }}
                     >
-                      <i className="fa-solid fa-pen text-[11px]" aria-hidden="true" />
+                      <i className="fa-solid fa-pen" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => onSelectCompany(c.id)}
+                    >
+                      <span>Abrir</span>
+                      <i className="fa-solid fa-arrow-right ml-1.5 text-[11px]" aria-hidden="true" />
                     </button>
                   </div>
-
-                  <div className="text-[11px] color-text-secondary space-y-1">
-                    <div>
-                      <strong>CNPJ:</strong> {c.cnpj || 'Não informado'}
-                    </div>
-                    <div>
-                      <strong>CNAE:</strong> {c.cnae || 'Não informado'}
-                    </div>
-                  </div>
-
-                  {c.technicalResponsible?.name && (
-                    <div className="text-[11px] color-text-secondary bg-surface-subtle p-2.5 rounded-lg border border-border">
-                      RT: <strong>{c.technicalResponsible.name}</strong>
-                      {c.technicalResponsible.registry ? ` (${c.technicalResponsible.registry}${c.technicalResponsible.uf ? ` / ${c.technicalResponsible.uf}` : ''})` : ''}
-                    </div>
-                  )}
                 </div>
+              );
+            })}
 
-                <div className="pt-2 border-t border-border flex gap-2">
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-xs w-full"
-                    onClick={() => onSelectCompany(c.id)}
-                  >
-                    <i className="fa-solid fa-arrow-right-to-bracket mr-1.5" aria-hidden="true" /> Abrir Painel
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+            {/* Atalho discreto para adicionar outra empresa */}
+            <button
+              type="button"
+              onClick={openCreateModal}
+              style={{
+                marginTop: 6,
+                padding: '14px 20px',
+                borderRadius: 12,
+                border: '1px dashed var(--color-border-strong)',
+                background: 'transparent',
+                color: 'var(--color-text-secondary)',
+                fontSize: 12,
+                fontWeight: 500,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                transition: 'border-color 0.15s ease, color 0.15s ease',
+              }}
+            >
+              <i className="fa-solid fa-plus text-[11px]" aria-hidden="true" />
+              <span>Cadastrar nova empresa ou filial (CNPJ)</span>
+            </button>
+          </div>
+        )}
+      </main>
 
       {/* Modal Criar / Editar Empresa (2 etapas leves) */}
       {modalOpen && (
@@ -484,7 +538,6 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
           </div>
         </div>
       )}
-      </div>
     </div>
   );
 };
