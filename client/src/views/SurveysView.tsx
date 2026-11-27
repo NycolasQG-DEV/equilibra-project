@@ -92,9 +92,9 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
       {/* Cabeçalho da View */}
       <div className="page-header">
         <div>
-          <h1 className="page-title">Pesquisas & Ciclos de Diagnóstico</h1>
+          <h1 className="page-title">Pesquisas</h1>
           <p className="page-subtitle">
-            Gerencie os ciclos psicossociais, acompanhe a taxa de adesão e abra novas coletas.
+            Crie coletas e acompanhe as respostas da equipe.
           </p>
         </div>
         <button type="button" className="btn btn-primary" onClick={onCreateNew}>

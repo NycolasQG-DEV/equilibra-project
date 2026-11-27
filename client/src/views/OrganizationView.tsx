@@ -164,9 +164,9 @@ export const OrganizationView: React.FC = () => {
       {/* Header */}
       <div className="page-header">
         <div>
-          <h1 className="page-title">Equipe &amp; Setores (GHEs)</h1>
+          <h1 className="page-title">Equipe e Setores</h1>
           <p className="page-subtitle">
-            Base de colaboradores e grupos homogêneos da empresa ativa para garantir quórum amostral válido
+            Cadastre colaboradores e organize os setores ou GHEs da empresa ativa.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

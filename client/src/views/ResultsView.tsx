@@ -144,9 +144,9 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-border">
         <div>
-          <h1 className="text-2xl font-bold text-primary">Diagnóstico & Relatórios de Escuta</h1>
+          <h1 className="text-2xl font-bold text-primary">Resultados</h1>
           <p className="text-xs color-text-secondary">
-            Resultados consolidados das escutas e indicadores psicossociais por setor.
+            Relatórios consolidados por ciclo e setor.
           </p>
         </div>
 

@@ -50,14 +50,14 @@ export const Shell: React.FC<ShellProps> = ({
   }, [orgMenuOpen]);
 
   const navItems = [
-    { id: 'hoje', label: 'Hoje', icon: 'fa-house', description: 'Visão Geral & Próximos Passos' },
-    { id: 'empresas', label: 'Empresas', icon: 'fa-building', description: 'Carteira de Empresas & CNPJs' },
-    { id: 'organizacao', label: 'Equipe & GHEs', icon: 'fa-users-gear', description: 'Colaboradores e Setores / GHEs' },
-    { id: 'pesquisas', label: 'Pesquisas', icon: 'fa-clipboard-list', description: 'Ciclos de Escuta HSE-IT' },
-    { id: 'resultados', label: 'Diagnóstico & IA', icon: 'fa-chart-pie', description: 'Relatórios & Hipóteses' },
-    { id: 'riscos', label: 'Riscos NR-1', icon: 'fa-shield-halved', description: 'Matriz 5×5, PGR & Evidências AEP' },
-    { id: 'acoes', label: 'Plano de Ação', icon: 'fa-list-check', description: 'Medidas 5W2H & Dossiê' },
-    { id: 'configuracoes', label: 'Configurações', icon: 'fa-gear', description: 'Conta, Planos & LGPD' },
+    { id: 'hoje', label: 'Hoje', icon: 'fa-house', description: 'Visão geral' },
+    { id: 'empresas', label: 'Empresas', icon: 'fa-building', description: 'Empresas e CNPJs' },
+    { id: 'organizacao', label: 'Equipe', icon: 'fa-users-gear', description: 'Colaboradores e setores' },
+    { id: 'pesquisas', label: 'Pesquisas', icon: 'fa-clipboard-list', description: 'Coletas HSE-IT' },
+    { id: 'resultados', label: 'Resultados', icon: 'fa-chart-pie', description: 'Relatórios por setor' },
+    { id: 'riscos', label: 'Riscos NR-1', icon: 'fa-shield-halved', description: 'Matriz 5×5 e PGR' },
+    { id: 'acoes', label: 'Plano de Ação', icon: 'fa-list-check', description: 'Ações 5W2H' },
+    { id: 'configuracoes', label: 'Configurações', icon: 'fa-gear', description: 'Conta e assinatura' },
   ];
 
   const initials = user?.name

@@ -24,30 +24,19 @@ export const GuidedEmptyState: React.FC<GuidedEmptyStateProps> = ({
   icon,
   title,
   description,
-  steps = [],
   primaryAction,
   secondaryAction,
 }) => {
   return (
     <div className="guided-empty">
-      <div className="guided-empty-head">
-        <div className="guided-empty-icon" aria-hidden="true">
-          <i className={`fa-solid ${icon}`} />
-        </div>
+      <div className="guided-empty-icon" aria-hidden="true">
+        <i className={`fa-solid ${icon}`} />
+      </div>
+
+      <div className="guided-empty-body">
         <h3 className="guided-empty-title">{title}</h3>
         <p className="guided-empty-desc">{description}</p>
       </div>
-
-      {steps.length > 0 && (
-        <div className="guided-empty-steps">
-          {steps.map((step, idx) => (
-            <div key={idx} className="guided-empty-step">
-              <span className="guided-empty-num">{String(idx + 1).padStart(2, '0')}</span>
-              <p className="guided-empty-step-text">{step.label}</p>
-            </div>
-          ))}
-        </div>
-      )}
 
       {(primaryAction || secondaryAction) && (
         <div className="guided-empty-actions">
