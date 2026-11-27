@@ -159,8 +159,8 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
                     {survey.status === 'draft' && 'Agendada / Rascunho'}
                   </span>
                   <span className="text-xs color-text-muted flex items-center gap-1">
-                    <i className={`fa-solid ${survey.collectionChannel === 'whatsapp' ? 'fa-brands fa-whatsapp color-success' : 'fa-globe color-primary'}`} aria-hidden="true" />
-                    {survey.collectionChannel === 'whatsapp' ? 'WhatsApp' : 'Web Link'}
+                    <i className="fa-solid fa-globe color-primary" aria-hidden="true" />
+                    Web Link
                   </span>
                 </div>
 

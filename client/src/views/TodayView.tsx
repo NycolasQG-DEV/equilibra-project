@@ -722,7 +722,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   {noResponseSurveys.length} {noResponseSurveys.length === 1 ? 'pesquisa não possui nenhuma resposta' : 'pesquisas não possuem nenhuma resposta'}.
                 </div>
                 <p className="text-xs color-text-secondary">
-                  Envie o link seguro aos colaboradores ou dispare via WhatsApp para garantir o quórum amostral mínimo de 5 respostas.
+                  Envie o link seguro aos colaboradores ou dispare por e-mail para garantir o quórum amostral mínimo de 5 respostas.
                 </p>
                 <button
                   type="button"

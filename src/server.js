@@ -4,6 +4,7 @@ if (fs.existsSync(path.join(__dirname, '..', '.env'))) process.loadEnvFile(path.
 if (require.main === module) require('./config/writerLock').acquire();
 const express = require('express');
 const api = require('./routes/equilibraRoutes');
+const storage = require('./config/equilibraStorage');
 const { initializeStorage } = require('./config/equilibraStorage');
 
 const app = express();
@@ -24,34 +25,13 @@ app.use((request, response, next) => {
 });
 const management = require('./routes/managementRoutes');
 const evidence = require('./routes/evidenceRoutes');
+const logger = require('./config/logger');
+const { createRateLimiter } = require('./config/rateLimiter');
 
-// Rate limiter em memória para endpoints públicos sensíveis (auth, respond, recovery)
-const rateBuckets = new Map();
-function rateLimit(maxRequests, windowMs) {
-  return (req, res, next) => {
-    if (process.env.NODE_ENV === 'test' || process.execArgv.includes('--test')) return next();
-    const key = `${req.ip || 'unknown'}:${req.baseUrl || req.path.split('/').slice(0, 3).join('/')}`;
-    const now = Date.now();
-    const entry = rateBuckets.get(key);
-    if (!entry || now > entry.resetAt) {
-      rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
-      return next();
-    }
-    entry.count += 1;
-    if (entry.count > maxRequests) {
-      return res.status(429).json({ error: 'Muitas tentativas. Aguarde alguns minutos e tente novamente.' });
-    }
-    next();
-  };
-}
-setInterval(() => {
-  const now = Date.now();
-  for (const [k, v] of rateBuckets.entries()) if (now > v.resetAt) rateBuckets.delete(k);
-}, 60000).unref();
-
-app.use('/api/auth', rateLimit(30, 15 * 60 * 1000));
-app.use('/api/respond', rateLimit(600, 15 * 60 * 1000));
-app.use('/api/recovery', rateLimit(15, 15 * 60 * 1000));
+app.use(logger.requestLogger);
+app.use('/api/auth', createRateLimiter({ maxRequests: 30, windowMs: 15 * 60 * 1000 }));
+app.use('/api/respond', createRateLimiter({ maxRequests: 600, windowMs: 15 * 60 * 1000 }));
+app.use('/api/recovery', createRateLimiter({ maxRequests: 15, windowMs: 15 * 60 * 1000 }));
 app.post('/api/billing/webhook', management.webhook);
 app.use('/api', require('./routes/recoveryRoutes'));
 app.use('/api/management', management.createRouter(api.protectedRoute));
@@ -85,32 +65,36 @@ app.use((error, _request, response, _next) => {
   console.error(error);
   response.status(500).json({ error: 'Erro interno do servidor.' });
 });
-const storage = require('./config/equilibraStorage');
 const { runDataMigration } = require('./services/dataMigration');
+
 async function startServer() {
+  if (process.env.NODE_ENV === 'production' && !storage.supabase.isEnabled()) {
+    throw new Error('[FATAL] SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY são obrigatórios em produção (modo JSON desabilitado).');
+  }
   initializeStorage();
-  // Inicialização obrigatória do Supabase antes de abrir o servidor
-  if (storage.initSupabaseIfEnabled) {
-    try {
-      await storage.initSupabaseIfEnabled();
-    } catch (err) {
-      console.error('[Supabase] Falha ao sincronizar inicialização:', err.message);
+  if (storage.supabase.isEnabled()) {
+    const ok = await storage.initSupabaseIfEnabled();
+    if (!ok && process.env.NODE_ENV === 'production') {
+      throw new Error('[FATAL] Falha ao conectar ao Supabase na inicialização em produção.');
     }
   }
   try { runDataMigration(storage); } catch (e) { console.error('Aviso migração:', e.message); }
 if (require.main === module) {
   let serverInstance = null;
-  const shutdown = (label, err) => {
-    console.error(`[FATAL] ${label}:`, err);
+  const shutdown = async (label, err, code = 1) => {
+    if (err) console.error(`[FATAL] ${label}:`, err);
+    try { await storage.flush(); } catch {}
     if (serverInstance) {
-      serverInstance.close(() => process.exit(1));
-      setTimeout(() => process.exit(1), 5000).unref();
+      serverInstance.close(() => process.exit(code));
+      setTimeout(() => process.exit(code), 5000).unref();
     } else {
-      process.exit(1);
+      process.exit(code);
     }
   };
-  process.on('uncaughtException', (error) => shutdown('uncaughtException', error));
-  process.on('unhandledRejection', (reason) => shutdown('unhandledRejection', reason));
+  process.on('uncaughtException', (error) => shutdown('uncaughtException', error, 1));
+  process.on('unhandledRejection', (reason) => shutdown('unhandledRejection', reason, 1));
+  process.on('SIGINT', () => shutdown('SIGINT', null, 0));
+  process.on('SIGTERM', () => shutdown('SIGTERM', null, 0));
 
   const scheduler = require('./services/scheduler');
   serverInstance = app.listen(port, () => {

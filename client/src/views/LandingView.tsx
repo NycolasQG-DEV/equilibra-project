@@ -1,17 +1,22 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { LegalModal } from '../components/LegalModal';
 
 interface LandingViewProps {
   onGoToAuth: (mode: 'login' | 'register') => void;
 }
 
 export const LandingView: React.FC<LandingViewProps> = ({ onGoToAuth }) => {
+  const [legalModal, setLegalModal] = useState<{ open: boolean; tab: 'terms' | 'privacy' }>({
+    open: false,
+    tab: 'terms',
+  });
   const plans = [
     {
       name: 'Essencial',
       price: 'R$ 149',
       period: '/mês',
       desc: 'Para empresas que gerenciam a própria equipe interna.',
-      features: ['1 empresa (CNPJ)', 'Até 50 colaboradores', '3 GHEs / grupos', '2 usuários gestores', 'COPSOQ-BR + Dossiê PDF'],
+      features: ['1 empresa (CNPJ)', 'Até 50 colaboradores', '3 GHEs / grupos', '2 usuários gestores', 'HSE-IT + Dossiê PDF'],
       highlighted: false,
     },
     {
@@ -82,7 +87,7 @@ export const LandingView: React.FC<LandingViewProps> = ({ onGoToAuth }) => {
             O braço direito do profissional de SST na coleta e devolutiva da NR-1.
           </h1>
           <p className="text-base md:text-lg color-text-secondary max-w-2xl mx-auto leading-relaxed">
-            Gerencie múltiplas empresas clientes, aplique questionários COPSOQ-BR com anonimato garantido,
+            Gerencie múltiplas empresas clientes, aplique questionários HSE-IT com anonimato garantido,
             gere hipóteses e planos de ação 5W2H com IA e exporte o dossiê pronto para o PGR.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
@@ -149,7 +154,7 @@ export const LandingView: React.FC<LandingViewProps> = ({ onGoToAuth }) => {
           <div className="space-y-2">
             <h3 className="font-semibold text-base m-0 flex items-center gap-2">
               <i className="fa-solid fa-clipboard-check text-primary" aria-hidden="true" />
-              COPSOQ-BR & HSE
+              HSE-IT Validado
             </h3>
             <p className="text-xs color-text-secondary leading-relaxed m-0">
               Estrutura validada para rastreamento psicossocial (exigências, ritmo, autonomia, apoio, assédio) pronta para compor o inventário do PGR.
@@ -217,9 +222,32 @@ export const LandingView: React.FC<LandingViewProps> = ({ onGoToAuth }) => {
       </section>
 
       {/* Footer */}
-      <footer className="bg-surface border-t border-border py-6 px-6 text-center text-xs color-text-muted">
-        Equilibra — Plataforma de Apoio à Gestão de Riscos Psicossociais (NR-1 / NR-17).
+      <footer className="bg-surface border-t border-border py-6 px-6 text-center text-xs color-text-muted space-y-2">
+        <p className="m-0">
+          Equilibra — Plataforma de Apoio à Gestão de Riscos Psicossociais (NR-1 / NR-17).
+        </p>
+        <div className="flex items-center justify-center gap-4">
+          <button
+            type="button"
+            className="underline bg-transparent border-0 p-0 cursor-pointer color-text-secondary hover:color-text-primary text-xs"
+            onClick={() => setLegalModal({ open: true, tab: 'terms' })}
+          >
+            Termos de Uso
+          </button>
+          <button
+            type="button"
+            className="underline bg-transparent border-0 p-0 cursor-pointer color-text-secondary hover:color-text-primary text-xs"
+            onClick={() => setLegalModal({ open: true, tab: 'privacy' })}
+          >
+            Política de Privacidade (LGPD)
+          </button>
+        </div>
       </footer>
+      <LegalModal
+        isOpen={legalModal.open}
+        initialTab={legalModal.tab}
+        onClose={() => setLegalModal((prev) => ({ ...prev, open: false }))}
+      />
     </div>
   );
 };

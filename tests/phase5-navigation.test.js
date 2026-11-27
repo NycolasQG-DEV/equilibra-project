@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 test('Fase 5.1: Formatters de domínio e badges acessíveis', async () => {
-  const formatters = await import('../client/src/domain/formatters.ts');
+  const mod = await import('../client/src/domain/formatters.ts');
+  const formatters = mod.default || mod;
   
   // Escaping
   assert.equal(formatters.esc('<script>alert("xss")</script>'), '&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
@@ -37,7 +38,8 @@ test('Fase 5.1: Formatters de domínio e badges acessíveis', async () => {
 });
 
 test('Fase 5.2: Classificação e mensagens amigáveis de erros (core/errors.ts)', async () => {
-  const { AppError, formatErrorMessage } = await import('../client/src/core/errors.ts');
+  const mod = await import('../client/src/core/errors.ts');
+  const { AppError, formatErrorMessage } = mod.default || mod;
 
   const err401 = new AppError('Unauthorized', { status: 401 });
   assert.equal(formatErrorMessage(err401), 'Sua sessão expirou. Por favor, autentique-se novamente.');

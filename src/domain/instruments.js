@@ -32,8 +32,8 @@ const INSTRUMENT = Object.freeze({
   validated: false,
   minimumResponses: 5,
 });
-const { TEMPLATES: exploratoryTemplates, REFERENCES: allReferences } = require('./surveyCatalog');
-const TEMPLATES = [require('./copsoqInstrument'), ...exploratoryTemplates, require('./hseInstrument')];
+const { REFERENCES: allReferences } = require('./surveyCatalog');
+const TEMPLATES = [require('./hseInstrument')];
 const REFERENCES = allReferences.filter(row => row.id !== 'hse');
 const legacy = { ...INSTRUMENT, factors: FACTORS, instructions: 'Como você percebe o trabalho neste momento? Responda de 1 (Discordo totalmente) a 5 (Concordo totalmente).', limitation: 'Questionário exploratório legado de oito afirmações. Não é diagnóstico ou instrumento validado.', channel: 'web' };
 function instrumentForModel(model) {

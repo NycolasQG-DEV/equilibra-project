@@ -40,9 +40,11 @@ function key() {
     cachedKey = fs.readFileSync(file);
     return cachedKey;
   } catch (err) {
-    // Se o diretório for somente leitura ou houver erro de permissão
-    cachedKey = crypto.createHash('sha256').update('equilibra-fallback-memory-key-2026').digest();
-    return cachedKey;
+    // Se o diretório for somente leitura ou houver erro de permissão — falha fechada (fail-closed)
+    throw new Error(
+      '[Crypto] Não foi possível ler nem criar a chave de identidade. ' +
+      'Configure EQUILIBRA_DATA_KEY ou verifique as permissões do diretório de dados.'
+    );
   }
 }
 

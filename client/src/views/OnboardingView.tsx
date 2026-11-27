@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { post } from '../core/api';
+import { post, put } from '../core/api';
 
 interface OnboardingStep {
   id: string;
@@ -183,7 +183,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({ onComplete, onSk
       }
 
       // Salva contexto no meta da conta
-      await post('/meta/account', {
+      await put('/meta/account', {
         onboardingContext: {
           sector: data.sector,
           size: data.size,

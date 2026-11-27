@@ -6,6 +6,7 @@ const directory = process.env.EQUILIBRA_DATA_DIR || path.join(__dirname, '..', '
 const files = Object.fromEntries(['accounts', 'organizations', 'members', 'groups', 'surveys', 'reports', 'invitations', 'responses', 'sessions', 'management', 'evidences'].map((name) => [name, path.join(directory, `${name}.json`)]));
 
 let memoryCache = null;
+let syncQueue = Promise.resolve();
 
 /**
  * Carrega todos os dados do Supabase na inicialização do servidor.
@@ -32,6 +33,7 @@ async function initSupabaseIfEnabled() {
 }
 
 function initializeStorage() {
+  if (supabase.isEnabled()) return;
   fs.mkdirSync(directory, { recursive: true });
   for (const file of Object.values(files)) if (!fs.existsSync(file)) fs.writeFileSync(file, '[]\n', { encoding: 'utf8', flag: 'wx', mode: 0o600 });
   const journal = path.join(directory, '.transaction.json');
@@ -46,7 +48,10 @@ function initializeStorage() {
 }
 
 function read(name) {
-  if (supabase.isEnabled() && memoryCache && memoryCache[name]) {
+  if (supabase.isEnabled()) {
+    if (!memoryCache || !memoryCache[name]) {
+      throw new Error(`[Storage] Coleção "${name}" indisponível: Supabase não inicializado.`);
+    }
     return JSON.parse(JSON.stringify(memoryCache[name]));
   }
   initializeStorage();
@@ -101,13 +106,14 @@ function writeMany(changes) {
     }
   }
 
-  // Modo PostgreSQL (Supabase): persiste apenas o diff com retry, sem gravar backups locais por request
+  // Modo PostgreSQL (Supabase): fila sequencial para evitar race conditions entre escritas
   if (supabase.isEnabled()) {
-    setImmediate(() => {
-      supabase.syncManyDiff(prevSnapshot, changes).catch((err) => {
+    const clonedChanges = JSON.parse(JSON.stringify(changes));
+    syncQueue = syncQueue
+      .then(() => supabase.syncManyDiff(prevSnapshot, clonedChanges))
+      .catch((err) => {
         console.error('[Supabase] Erro na persistência incremental:', err.message);
       });
-    });
     return;
   }
 
@@ -163,12 +169,17 @@ async function deleteManyDirectly(table, ids) {
   }
 }
 
+function flush() {
+  return syncQueue;
+}
+
 module.exports = {
   initializeStorage,
   initSupabaseIfEnabled,
   read,
   write,
   writeMany,
+  flush,
   deleteDirectly,
   deleteManyDirectly,
   backup,

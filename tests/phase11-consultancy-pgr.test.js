@@ -91,11 +91,11 @@ describe('FASE 11 — Consultoria Multi-Empresa, GHE, COPSOQ-BR e Matriz PGR', (
     assert.equal(gheRes.body.gheCode, 'GHE-01');
   });
 
-  it('disponibiliza COPSOQ-BR e calcula matriz 5x5 automaticamente', () => {
-    const copsoq = instrumentForModel('COPSOQ-BR — Rastreamento Psicossocial (NR-1)');
-    assert.ok(copsoq);
-    assert.equal(copsoq.validated, true);
-    assert.equal(copsoq.questions.length, 21);
+  it('disponibiliza instrumento HSE publicado e calcula matriz 5x5 automaticamente', () => {
+    const hse = instrumentForModel('HSE — indicador de estresse (português publicado)');
+    assert.ok(hse);
+    assert.equal(hse.id, 'hse-indicator-pt');
+    assert.equal(hse.factors.length, 35);
 
     const validated = validateAssessment(
       {

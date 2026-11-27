@@ -30,7 +30,7 @@ export const Shell: React.FC<ShellProps> = ({
   const navItems = [
     { id: 'hoje', label: 'Hoje', icon: 'fa-house', description: 'Visão Geral & Próximos Passos' },
     { id: 'organizacao', label: 'Empresas & GHEs', icon: 'fa-building-user', description: 'CNPJs, GHEs e Colaboradores' },
-    { id: 'pesquisas', label: 'Pesquisas', icon: 'fa-clipboard-list', description: 'Ciclos de Escuta COPSOQ-BR' },
+    { id: 'pesquisas', label: 'Pesquisas', icon: 'fa-clipboard-list', description: 'Ciclos de Escuta HSE-IT' },
     { id: 'resultados', label: 'Diagnóstico & IA', icon: 'fa-chart-pie', description: 'Relatórios & Hipóteses' },
     { id: 'riscos', label: 'Riscos NR-1', icon: 'fa-shield-halved', description: 'Matriz 5×5, PGR & Evidências AEP' },
     { id: 'acoes', label: 'Plano de Ação', icon: 'fa-list-check', description: 'Medidas 5W2H & Dossiê' },

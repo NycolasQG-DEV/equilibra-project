@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { post } from '../core/api';
+import { LegalModal } from '../components/LegalModal';
 import type { Account } from '../../../types';
 
 interface AuthViewProps {
@@ -17,6 +18,11 @@ export const AuthView: React.FC<AuthViewProps> = ({ initialMode = 'login', onBac
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [legalModal, setLegalModal] = useState<{ open: boolean; tab: 'terms' | 'privacy' }>({
+    open: false,
+    tab: 'terms',
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -24,6 +30,10 @@ export const AuthView: React.FC<AuthViewProps> = ({ initialMode = 'login', onBac
 
     if (mode === 'register' && (!name.trim() || !company.trim())) {
       setError('Informe seu nome e o nome da empresa.');
+      return;
+    }
+    if (mode === 'register' && !acceptedTerms) {
+      setError('Você precisa aceitar os Termos de Uso e a Política de Privacidade (LGPD).');
       return;
     }
     if (password.length < 10) {
@@ -37,7 +47,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ initialMode = 'login', onBac
       const payload =
         mode === 'login'
           ? { email, password }
-          : { email, password, name, company };
+          : { email, password, name, company, acceptedTerms: true };
 
       const account = await post<Account & { token?: string }>(endpoint, payload);
       onLogin(account);
@@ -153,6 +163,36 @@ export const AuthView: React.FC<AuthViewProps> = ({ initialMode = 'login', onBac
               </div>
             </div>
 
+            {mode === 'register' && (
+              <label className="flex items-start gap-2 text-[11px] color-text-secondary cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={acceptedTerms}
+                  onChange={(e) => setAcceptedTerms(e.target.checked)}
+                />
+                <span>
+                  Li e concordo com os{' '}
+                  <button
+                    type="button"
+                    className="underline text-primary font-medium bg-transparent border-0 p-0 cursor-pointer"
+                    onClick={() => setLegalModal({ open: true, tab: 'terms' })}
+                  >
+                    Termos de Uso
+                  </button>{' '}
+                  e a{' '}
+                  <button
+                    type="button"
+                    className="underline text-primary font-medium bg-transparent border-0 p-0 cursor-pointer"
+                    onClick={() => setLegalModal({ open: true, tab: 'privacy' })}
+                  >
+                    Política de Privacidade (LGPD)
+                  </button>
+                  .
+                </span>
+              </label>
+            )}
+
             <button
               type="submit"
               className="btn btn-primary w-full font-semibold"
@@ -179,6 +219,11 @@ export const AuthView: React.FC<AuthViewProps> = ({ initialMode = 'login', onBac
           </div>
         </div>
       </div>
+      <LegalModal
+        isOpen={legalModal.open}
+        initialTab={legalModal.tab}
+        onClose={() => setLegalModal((prev) => ({ ...prev, open: false }))}
+      />
     </div>
   );
 };

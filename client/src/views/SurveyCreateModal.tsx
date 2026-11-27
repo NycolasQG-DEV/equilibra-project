@@ -10,32 +10,11 @@ interface SurveyCreateModalProps {
 
 const CATALOG_MODELS = [
   {
-    id: 'seguranca_psicologica',
-    name: 'Segurança Psicológica & Autonomia',
-    description: 'Avaliação de voz ativa, confiança mútua e abertura para relatar erros (baseado na escala Edmondson).',
-    methodologicalStatus: 'Exploratório · Triagem inicial',
-    category: 'Relacional',
-  },
-  {
-    id: 'prevencao_assedio',
-    name: 'Prevenção ao Assédio & Canal Ético',
-    description: 'Protocolos de integridade, escuta ética e canais confidenciais de denúncia.',
-    methodologicalStatus: 'Prevenção e integridade',
-    category: 'Organizacional',
-  },
-  {
-    id: 'carga_trabalho',
-    name: 'Exigências Psicológicas & Ritmo de Trabalho',
-    description: 'Percepção de ritmo acelerado, prazos exíguos, interrupções frequentes e pausas.',
-    methodologicalStatus: 'Escuta inicial',
-    category: 'Psicossocial',
-  },
-  {
-    id: 'organizacao_condicoes',
-    name: 'Organização e Condições Gerais de Trabalho',
-    description: 'Suporte da liderança, clareza de papéis, recursos materiais e reconhecimento.',
-    methodologicalStatus: 'Exploratório · Mapeamento Geral',
-    category: 'Geral',
+    id: 'hse-pt',
+    name: 'HSE — Indicadores de Estresse no Trabalho (35 itens)',
+    description: 'Instrumento oficial do Health and Safety Executive (35 itens, 7 dimensões: Demandas, Controle, Apoio da Chefia, Apoio dos Colegas, Relacionamentos, Papel e Mudanças).',
+    methodologicalStatus: 'Validado · OGL v3.0',
+    category: 'Oficial NR-1 / HSE',
   },
 ];
 
@@ -48,7 +27,7 @@ export const SurveyCreateModal: React.FC<SurveyCreateModalProps> = ({
   const [cycle, setCycle] = useState(`Ciclo ${new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}`);
   const [model, setModel] = useState(CATALOG_MODELS[0].name);
   const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
-  const [channel, setChannel] = useState<'web' | 'whatsapp'>('web');
+  const [channel, setChannel] = useState<'web'>('web');
   const [durationDays, setDurationDays] = useState(30);
   const [groups, setGroups] = useState<Group[]>([]);
   const [submitting, setSubmitting] = useState(false);
