@@ -10,10 +10,10 @@ interface SurveyCreateModalProps {
 
 const CATALOG_MODELS = [
   {
-    id: 'hse-pt',
-    name: 'HSE — Indicadores de Estresse no Trabalho (35 itens)',
-    description: 'Instrumento oficial do Health and Safety Executive (35 itens, 7 dimensões: Demandas, Controle, Apoio da Chefia, Apoio dos Colegas, Relacionamentos, Papel e Mudanças).',
-    methodologicalStatus: 'Validado · OGL v3.0',
+    id: 'hse-indicator-pt',
+    name: 'HSE — indicador de estresse (português publicado)',
+    description: 'Instrumento HSE sobre condições de trabalho (35 itens, 7 subescalas: Demandas, Controle, Apoio da gestão, Apoio dos colegas, Relações, Papel e Mudanças).',
+    methodologicalStatus: 'Instrumento publicado · OGL v3.0',
     category: 'Oficial NR-1 / HSE',
   },
 ];
