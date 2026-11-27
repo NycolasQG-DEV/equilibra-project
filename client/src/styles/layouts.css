@@ -403,14 +403,20 @@
   .shell-brand-info,
   .shell-nav-label,
   .shell-user-details,
-  .shell-org-meta,
-  .shell-org-chevron {
+  .shell-user-org-line {
     display: none;
   }
 
-  .shell-org-trigger {
+  .shell-user-switcher {
     justify-content: center;
-    padding: 6px;
+    padding: 4px;
+  }
+
+  .shell-org-popover {
+    left: calc(100% + 10px);
+    right: auto;
+    bottom: 0;
+    width: 240px;
   }
 
   .shell-user-row {

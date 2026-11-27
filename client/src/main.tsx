@@ -106,6 +106,11 @@ const App: React.FC = () => {
     const handlePopState = () => {
       const parsed = parseUrlRoute();
       setRoute(parsed.route);
+      if (parsed.route === 'planos') {
+        setSettingsTab('billing');
+      } else if (parsed.route === 'configuracoes') {
+        setSettingsTab('account');
+      }
       setRespondToken(parsed.token);
       setSelectedReportId(parsed.targetId);
     };
@@ -121,6 +126,7 @@ const App: React.FC = () => {
       setRoute('configuracoes');
       setSettingsTab('billing');
     } else {
+      if (r === 'configuracoes') setSettingsTab('account');
       setRoute(r);
     }
     setSelectedReportId(targetId);

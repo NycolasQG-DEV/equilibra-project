@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { get, post, put } from '../core/api';
+import { GuidedEmptyState } from '../components/GuidedEmptyState';
 
 interface Company {
   id: string;
@@ -264,11 +265,22 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
       {loading ? (
         <div className="skeleton h-48 rounded-xl" />
       ) : filtered.length === 0 ? (
-        <div className="card p-10 text-center bg-surface border border-border">
-          <i className="fa-solid fa-building text-3xl color-text-muted mb-3" aria-hidden="true" />
-          <h3 className="font-semibold text-sm mb-1">Nenhuma empresa encontrada</h3>
-          <p className="text-xs color-text-secondary mb-3">Ajuste os filtros de busca ou cadastre uma nova empresa.</p>
-        </div>
+        <GuidedEmptyState
+          icon="fa-building"
+          title="Nenhuma empresa encontrada"
+          description={
+            search.trim()
+              ? 'Nenhuma empresa corresponde ao filtro informado.'
+              : 'Cadastre as empresas clientes ou filiais para gerenciar equipes e coletas de forma isolada.'
+          }
+          primaryAction={
+            search.trim()
+              ? { label: 'Limpar busca', icon: 'fa-xmark', onClick: () => setSearch('') }
+              : !isInClientProfile
+                ? { label: 'Nova Empresa', icon: 'fa-plus', onClick: openCreateModal }
+                : undefined
+          }
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map((c) => {
