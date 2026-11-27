@@ -16,6 +16,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { get, post, put } from '../core/api';
 import { EvidenceCollectionView } from './EvidenceCollectionView';
+import { GuidedEmptyState } from '../components/GuidedEmptyState';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -336,20 +337,21 @@ export const RiskAssessmentView: React.FC = () => {
           {[1, 2, 3].map((i) => <div key={i} className="skeleton skeleton-row" />)}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="empty-state">
-          <i className="fa-solid fa-shield-halved empty-state-icon" aria-hidden="true" />
-          <p className="empty-state-title">Nenhum achado registrado</p>
-          <p className="empty-state-desc mb-4">
-            Registre achados de risco a partir dos resultados das pesquisas de escuta ou de observações em campo.
-          </p>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={() => { setShowForm(true); setError(null); setForm(EMPTY_FORM); }}
-          >
-            <i className="fa-solid fa-plus mr-1" aria-hidden="true" /> Registrar Primeiro Achado
-          </button>
-        </div>
+        <GuidedEmptyState
+          icon="fa-shield-halved"
+          title="Nenhum risco registrado na matriz 5×5"
+          description="Classifique fatores psicossociais identificados nas escutas ou em inspeções de campo para compor o inventário do PGR."
+          steps={[
+            { label: 'Selecione um fator observado ou relatório concluído.' },
+            { label: 'Defina Severidade × Probabilidade na matriz 5×5.' },
+            { label: 'Registre a decisão técnica para gerar ações no Plano 5W2H.' },
+          ]}
+          primaryAction={{
+            label: 'Registrar Primeiro Achado',
+            icon: 'fa-plus',
+            onClick: () => { setShowForm(true); setError(null); setForm(EMPTY_FORM); },
+          }}
+        />
       ) : (
         <div className="assessment-list">
           {filtered.map((a) => {

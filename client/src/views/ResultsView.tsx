@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { get, post } from '../core/api';
+import { GuidedEmptyState } from '../components/GuidedEmptyState';
 
 interface FactorMetric {
   key: string;
@@ -58,13 +59,18 @@ interface ReportItem {
 
 interface ResultsViewProps {
   initialReportId?: string | null;
+  selectedReportId?: string | null;
   onNavigateToActions?: () => void;
+  onNavigateToSurveys?: () => void;
 }
 
 export const ResultsView: React.FC<ResultsViewProps> = ({
   initialReportId,
+  selectedReportId,
   onNavigateToActions,
+  onNavigateToSurveys,
 }) => {
+  const targetReportId = selectedReportId ?? initialReportId;
   const [reports, setReports] = useState<ReportItem[]>([]);
   const [selectedReport, setSelectedReport] = useState<ReportItem | null>(null);
   const [loading, setLoading] = useState(true);
@@ -80,7 +86,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         if (Array.isArray(data)) {
           setReports(data);
           if (data.length > 0) {
-            const initial = initialReportId ? data.find((r) => r.id === initialReportId || r.surveyId === initialReportId) : data[0];
+            const initial = targetReportId ? data.find((r) => r.id === targetReportId || r.surveyId === targetReportId) : data[0];
             setSelectedReport(initial || data[0]);
           }
         }
@@ -92,7 +98,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
     }
 
     loadReports();
-  }, [initialReportId]);
+  }, [targetReportId]);
 
   const handleAdoptProposal = async (hypo: any) => {
     try {
@@ -186,13 +192,21 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       )}
 
       {reports.length === 0 ? (
-        <div className="card p-12 text-center bg-surface">
-          <i className="fa-solid fa-chart-pie text-4xl color-text-muted mb-3" aria-hidden="true" />
-          <h3 className="font-semibold text-base mb-1">Nenhum ciclo de escuta encerrado ainda</h3>
-          <p className="text-xs color-text-secondary max-w-md mx-auto mb-4">
-            Os relatórios diagnósticos são gerados automaticamente após o encerramento do período de coleta ou quando o quórum amostral for atingido.
-          </p>
-        </div>
+        <GuidedEmptyState
+          icon="fa-chart-pie"
+          title="Nenhum diagnóstico consolidado ainda"
+          description="Os relatórios com semáforo por dimensão e hipóteses técnicas são gerados automaticamente ao encerrar um ciclo de pesquisa."
+          steps={[
+            { label: 'Abra uma coleta de pesquisa para os setores desejados.' },
+            { label: 'Aguarde atingir o quórum mínimo (≥ 5 respostas) e encerre o ciclo.' },
+            { label: 'Explore o diagnóstico, exporte PDF/Excel e envie achados para o PGR.' },
+          ]}
+          primaryAction={
+            onNavigateToSurveys
+              ? { label: 'Ir para Pesquisas', icon: 'fa-clipboard-list', onClick: onNavigateToSurveys }
+              : undefined
+          }
+        />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
           {/* Seletor Lateral de Ciclos */}

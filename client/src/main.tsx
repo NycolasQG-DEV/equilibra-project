@@ -99,6 +99,7 @@ const App: React.FC = () => {
   const [surveyModalOpen, setSurveyModalOpen] = useState(false);
   const [actionModalOpen, setActionModalOpen] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<'account' | 'billing'>('account');
 
   // ───── 1. Ouvir evento de navegação nativa do navegador (Popstate / Voltar / Avançar) ─────
   useEffect(() => {
@@ -116,10 +117,16 @@ const App: React.FC = () => {
   // ───── 2. Navegador SPA com atualização real de URL ─────
   const navigateTo = useCallback((newRoute: string, targetId?: string) => {
     const r = newRoute.split('/')[0] as Route;
-    setRoute(r);
+    if (r === 'planos') {
+      setRoute('configuracoes');
+      setSettingsTab('billing');
+    } else {
+      setRoute(r);
+    }
     setSelectedReportId(targetId);
 
-    const path = targetId ? `/${newRoute}?id=${targetId}` : `/${newRoute}`;
+    const effectiveRoute = r === 'planos' ? 'configuracoes' : newRoute;
+    const path = targetId ? `/${effectiveRoute}?id=${targetId}` : `/${effectiveRoute}`;
     if (window.location.pathname !== path) {
       window.history.pushState(null, '', path);
     }
@@ -339,6 +346,7 @@ const App: React.FC = () => {
           <ResultsView
             selectedReportId={selectedReportId}
             onNavigateToActions={() => navigateTo('acoes')}
+            onNavigateToSurveys={() => navigateTo('pesquisas')}
           />
         );
 
@@ -359,20 +367,46 @@ const App: React.FC = () => {
         return <OrganizationView />;
 
       case 'planos':
-        return <BillingView />;
-
       case 'configuracoes':
+        const activeSettingsTab = route === 'planos' ? 'billing' : settingsTab;
         return (
           <div className="page-container space-y-6">
             <div className="page-header">
               <div>
                 <h1 className="page-title">Configurações do Workspace</h1>
                 <p className="page-subtitle">
-                  Dados da empresa, integrações e preferências da conta.
+                  Dados da empresa, assinatura, integrações e preferências da conta.
                 </p>
               </div>
             </div>
 
+            <div className="filter-tabs" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeSettingsTab === 'account'}
+                className={`filter-tab ${activeSettingsTab === 'account' ? 'active' : ''}`}
+                onClick={() => {
+                  setSettingsTab('account');
+                  if (route === 'planos') setRoute('configuracoes');
+                }}
+              >
+                <i className="fa-solid fa-sliders mr-1.5" aria-hidden="true" /> Conta &amp; Workspace
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeSettingsTab === 'billing'}
+                className={`filter-tab ${activeSettingsTab === 'billing' ? 'active' : ''}`}
+                onClick={() => setSettingsTab('billing')}
+              >
+                <i className="fa-solid fa-credit-card mr-1.5" aria-hidden="true" /> Planos &amp; Assinatura
+              </button>
+            </div>
+
+            {activeSettingsTab === 'billing' ? (
+              <BillingView />
+            ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Card 1: Perfil da Empresa */}
               <div className="card p-5 bg-surface border border-border space-y-4">
@@ -589,6 +623,7 @@ const App: React.FC = () => {
                 </div>
               </div>
             </div>
+            )}
           </div>
         );
 
@@ -613,7 +648,7 @@ const App: React.FC = () => {
   return (
     <>
       <Shell
-        currentRoute={route}
+        currentRoute={route === 'planos' ? 'configuracoes' : route}
         user={user}
         organizations={organizations}
         activeOrgId={activeOrgId}

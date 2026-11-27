@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { get, post, put } from '../core/api';
+import { GuidedEmptyState } from '../components/GuidedEmptyState';
 import type { Action5W2H } from '../../../types';
 
 interface ActionsViewProps {
@@ -217,6 +218,22 @@ export const ActionsView: React.FC<ActionsViewProps> = () => {
             <div key={i} className="skeleton h-96 rounded-xl" />
           ))}
         </div>
+      ) : actions.length === 0 ? (
+        <GuidedEmptyState
+          icon="fa-list-check"
+          title="Nenhuma medida no Plano de Ação 5W2H"
+          description="Transforme achados de risco e hipóteses do diagnóstico em planos de ação rastreáveis com responsável, prazo e verificação de eficácia."
+          steps={[
+            { label: 'Crie uma ação manualmente ou adote propostas direto do Diagnóstico.' },
+            { label: 'Mova os cards entre Planejada, Em Execução e Concluída.' },
+            { label: 'Anexe evidências e registre a eficácia para o dossiê NR-1.' },
+          ]}
+          primaryAction={{
+            label: 'Criar Primeira Ação 5W2H',
+            icon: 'fa-plus',
+            onClick: () => setIsModalOpen(true),
+          }}
+        />
       ) : (
         <div className="kanban-grid">
           {columns.map((col) => {

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { GuidedEmptyState } from '../components/GuidedEmptyState';
 import type { Survey } from '../../../types';
 
 interface SurveysViewProps {
@@ -135,18 +136,29 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
 
       {/* Grid de Pesquisas */}
       {filteredSurveys.length === 0 ? (
-        <div className="card p-12 text-center bg-surface">
-          <i className="fa-solid fa-clipboard-question text-4xl color-text-muted mb-3" aria-hidden="true" />
-          <h3 className="font-semibold text-lg mb-1">Nenhuma pesquisa encontrada</h3>
-          <p className="table-subtext mb-4">
-            {search ? 'Tente ajustar os termos da sua busca.' : 'Crie um novo ciclo para iniciar a escuta da equipe.'}
-          </p>
-          {!search && (
-            <button type="button" className="btn btn-primary" onClick={onCreateNew}>
-              <i className="fa-solid fa-plus" aria-hidden="true" /> Criar Primeira Pesquisa
-            </button>
-          )}
-        </div>
+        search ? (
+          <div className="card p-10 text-center bg-surface border border-border">
+            <i className="fa-solid fa-magnifying-glass text-3xl color-text-muted mb-3" aria-hidden="true" />
+            <h3 className="font-semibold text-sm mb-1">Nenhuma pesquisa encontrada</h3>
+            <p className="text-xs color-text-secondary m-0">Tente ajustar os termos da sua busca.</p>
+          </div>
+        ) : (
+          <GuidedEmptyState
+            icon="fa-clipboard-list"
+            title="Inicie seu primeiro ciclo de escuta HSE-IT"
+            description="A coleta anônima é a base para mapear fatores de risco psicossocial e alimentar o PGR com segurança."
+            steps={[
+              { label: 'Confirme que o setor tem pelo menos 5 colaboradores cadastrados.' },
+              { label: 'Crie a coleta em 3 passos simples e dispare os links seguros.' },
+              { label: 'Acompanhe a adesão em tempo real e gere o diagnóstico ao encerrar.' },
+            ]}
+            primaryAction={{
+              label: 'Iniciar Primeira Coleta',
+              icon: 'fa-plus',
+              onClick: onCreateNew,
+            }}
+          />
+        )
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredSurveys.map((survey) => (

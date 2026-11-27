@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { get, post, del } from '../core/api';
+import { GuidedEmptyState } from '../components/GuidedEmptyState';
 import type { Member, Group } from '../../../types';
 
 export const OrganizationView: React.FC = () => {
@@ -169,20 +170,23 @@ export const OrganizationView: React.FC = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => setGroupModal(true)}
-          >
-            <i className="fa-solid fa-plus mr-1" aria-hidden="true" /> Novo Setor / GHE
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={openMemberModal}
-          >
-            <i className="fa-solid fa-user-plus mr-1" aria-hidden="true" /> Adicionar Colaborador
-          </button>
+          {tab === 'groups' ? (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => setGroupModal(true)}
+            >
+              <i className="fa-solid fa-plus mr-1" aria-hidden="true" /> Novo Setor / GHE
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={openMemberModal}
+            >
+              <i className="fa-solid fa-user-plus mr-1" aria-hidden="true" /> Adicionar Colaborador
+            </button>
+          )}
         </div>
       </div>
 
@@ -269,24 +273,29 @@ export const OrganizationView: React.FC = () => {
         <div className="skeleton h-64 rounded-xl" />
       ) : tab === 'people' ? (
         filteredMembers.length === 0 ? (
-          <div className="card p-10 text-center bg-surface">
-            <i className="fa-solid fa-users text-4xl color-text-muted mb-3" aria-hidden="true" />
-            <h3 className="font-semibold text-sm mb-1">Nenhum colaborador encontrado</h3>
-            <p className="text-xs color-text-secondary mb-3">
-              {search
-                ? 'Ajuste os termos da busca.'
-                : 'Adicione colaboradores individualmente para compor os setores e GHEs.'}
-            </p>
-            {!search && (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={openMemberModal}
-              >
-                <i className="fa-solid fa-user-plus mr-1" aria-hidden="true" /> Adicionar Primeiro Colaborador
-              </button>
-            )}
-          </div>
+          search ? (
+            <div className="card p-10 text-center bg-surface border border-border">
+              <i className="fa-solid fa-magnifying-glass text-3xl color-text-muted mb-3" aria-hidden="true" />
+              <h3 className="font-semibold text-sm mb-1">Nenhum colaborador encontrado</h3>
+              <p className="text-xs color-text-secondary m-0">Ajuste os termos da busca.</p>
+            </div>
+          ) : (
+            <GuidedEmptyState
+              icon="fa-users"
+              title="Cadastre os primeiros colaboradores"
+              description="As pessoas cadastradas aqui recebem os convites individuais e compõem o quórum mínimo dos setores."
+              steps={[
+                { label: 'Adicione pelo menos 5 colaboradores para liberar relatórios por setor.' },
+                { label: 'Vincule cada pessoa aos seus respectivos GHEs ou departamentos.' },
+                { label: 'Inicie uma coleta na aba Pesquisas quando a base estiver pronta.' },
+              ]}
+              primaryAction={{
+                label: 'Adicionar Primeiro Colaborador',
+                icon: 'fa-user-plus',
+                onClick: openMemberModal,
+              }}
+            />
+          )
         ) : (
           <div className="card overflow-hidden border border-border">
             <div className="overflow-x-auto">
@@ -352,13 +361,21 @@ export const OrganizationView: React.FC = () => {
           </div>
         )
       ) : filteredGroups.length === 0 ? (
-        <div className="card p-10 text-center bg-surface">
-          <i className="fa-solid fa-layer-group text-4xl color-text-muted mb-3" aria-hidden="true" />
-          <h3 className="font-semibold text-sm mb-1">Nenhum setor encontrado</h3>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => setGroupModal(true)}>
-            <i className="fa-solid fa-plus mr-1" aria-hidden="true" /> Criar Primeiro Setor
-          </button>
-        </div>
+        <GuidedEmptyState
+          icon="fa-layer-group"
+          title="Crie seus setores ou GHEs"
+          description="Setores e Grupos Homogêneos de Exposição permitem segmentar resultados mantendo o anonimato."
+          steps={[
+            { label: 'Defina um nome claro (ex: Administrativo, Produção, GHE-01).' },
+            { label: 'Inclua ao menos 5 colaboradores no grupo para garantir sigilo.' },
+            { label: 'Selecione os setores desejados ao abrir uma nova pesquisa.' },
+          ]}
+          primaryAction={{
+            label: 'Criar Primeiro Setor / GHE',
+            icon: 'fa-plus',
+            onClick: () => setGroupModal(true),
+          }}
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredGroups.map((g) => {

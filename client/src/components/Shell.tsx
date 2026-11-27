@@ -57,8 +57,7 @@ export const Shell: React.FC<ShellProps> = ({
     { id: 'resultados', label: 'Diagnóstico & IA', icon: 'fa-chart-pie', description: 'Relatórios & Hipóteses' },
     { id: 'riscos', label: 'Riscos NR-1', icon: 'fa-shield-halved', description: 'Matriz 5×5, PGR & Evidências AEP' },
     { id: 'acoes', label: 'Plano de Ação', icon: 'fa-list-check', description: 'Medidas 5W2H & Dossiê' },
-    { id: 'planos', label: 'Planos & Assinatura', icon: 'fa-credit-card', description: 'Mercado Pago & Quotas' },
-    { id: 'configuracoes', label: 'Configurações', icon: 'fa-gear', description: 'Conta, RT & LGPD' },
+    { id: 'configuracoes', label: 'Configurações', icon: 'fa-gear', description: 'Conta, Planos & LGPD' },
   ];
 
   const initials = user?.name
