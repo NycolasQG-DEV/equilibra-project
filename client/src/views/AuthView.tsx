@@ -11,6 +11,7 @@ interface AuthViewProps {
 
 export const AuthView: React.FC<AuthViewProps> = ({ initialMode = 'login', onBack, onLogin }) => {
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
+  const [registerStep, setRegisterStep] = useState<1 | 2>(1);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -24,12 +25,27 @@ export const AuthView: React.FC<AuthViewProps> = ({ initialMode = 'login', onBac
     tab: 'terms',
   });
 
+  const switchMode = (nextMode: 'login' | 'register') => {
+    setMode(nextMode);
+    setRegisterStep(1);
+    setError(null);
+  };
+
+  const handleNextStep = () => {
+    setError(null);
+    if (!name.trim() || !company.trim()) {
+      setError('Informe seu nome e o nome da empresa para continuar.');
+      return;
+    }
+    setRegisterStep(2);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
-    if (mode === 'register' && (!name.trim() || !company.trim())) {
-      setError('Informe seu nome e o nome da empresa.');
+    if (mode === 'register' && registerStep === 1) {
+      handleNextStep();
       return;
     }
     if (mode === 'register' && !acceptedTerms) {
@@ -58,54 +74,76 @@ export const AuthView: React.FC<AuthViewProps> = ({ initialMode = 'login', onBac
     }
   };
 
+  const passwordValid = password.length >= 10;
+
   return (
     <div className="auth-page-bg">
-      <div className="w-full max-w-sm space-y-6">
+      <div className="w-full max-w-md space-y-6 px-4">
         {/* Logo e Branding */}
         <div className="text-center">
           <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-primary text-white text-xl mb-3 shadow-sm">
             <i className="fa-solid fa-scale-balanced" aria-hidden="true" />
           </div>
           <h1 className="text-2xl font-bold color-text-primary tracking-tight m-0">Equilibra</h1>
-          <p className="text-xs color-text-secondary mt-1">Gestão de Riscos Psicossociais no Trabalho</p>
+          <p className="text-xs color-text-secondary mt-1">
+            Gestão de Riscos Psicossociais e Conformidade NR-1
+          </p>
         </div>
 
         {/* Card de Auth */}
-        <div className="auth-card-elevated space-y-4">
+        <div className="auth-card-elevated space-y-5">
           {/* Tabs de Modo */}
           <div className="auth-tabs">
             <button
               type="button"
               className={`auth-tab ${mode === 'login' ? 'active' : ''}`}
-              onClick={() => { setMode('login'); setError(null); }}
+              onClick={() => switchMode('login')}
             >
               Entrar
             </button>
             <button
               type="button"
               className={`auth-tab ${mode === 'register' ? 'active' : ''}`}
-              onClick={() => { setMode('register'); setError(null); }}
+              onClick={() => switchMode('register')}
             >
               Criar Conta
             </button>
           </div>
 
+          {/* Indicador de etapa no cadastro */}
+          {mode === 'register' && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-primary">
+                  {registerStep === 1 ? 'Etapa 1 de 2 · Seus dados' : 'Etapa 2 de 2 · Acesso seguro'}
+                </span>
+                <span className="color-text-muted">{registerStep === 1 ? '50%' : '100%'}</span>
+              </div>
+              <div className="w-full h-1.5 rounded-full bg-surface-subtle overflow-hidden">
+                <div
+                  className="h-full bg-primary transition-all duration-300"
+                  style={{ width: registerStep === 1 ? '50%' : '100%' }}
+                />
+              </div>
+            </div>
+          )}
+
           {error && (
             <div className="p-3 bg-danger-subtle border border-danger rounded-lg text-xs text-danger flex items-center gap-2">
-              <i className="fa-solid fa-triangle-exclamation" aria-hidden="true" />
+              <i className="fa-solid fa-triangle-exclamation flex-shrink-0" aria-hidden="true" />
               <span>{error}</span>
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-3">
-            {mode === 'register' && (
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {mode === 'register' && registerStep === 1 && (
               <>
                 <div>
-                  <label className="label text-xs font-semibold block mb-1">Seu Nome *</label>
+                  <label className="label text-xs font-semibold block mb-1.5">Seu Nome Completo *</label>
                   <input
                     type="text"
                     className="input w-full text-sm"
-                    placeholder="Nome do responsável SST / RH"
+                    placeholder="Ex: Ana Paula (SST / RH)"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     autoFocus
@@ -113,7 +151,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ initialMode = 'login', onBac
                   />
                 </div>
                 <div>
-                  <label className="label text-xs font-semibold block mb-1">Nome da Empresa *</label>
+                  <label className="label text-xs font-semibold block mb-1.5">Nome da Empresa *</label>
                   <input
                     type="text"
                     className="input w-full text-sm"
@@ -122,94 +160,127 @@ export const AuthView: React.FC<AuthViewProps> = ({ initialMode = 'login', onBac
                     onChange={(e) => setCompany(e.target.value)}
                     required
                   />
+                  <p className="text-[11px] color-text-muted mt-1">
+                    Você poderá adicionar outros CNPJs ou empresas clientes depois.
+                  </p>
                 </div>
+                <button type="submit" className="btn btn-primary w-full font-semibold">
+                  Continuar <i className="fa-solid fa-arrow-right ml-1.5" aria-hidden="true" />
+                </button>
               </>
             )}
 
-            <div>
-              <label className="label text-xs font-semibold block mb-1">E-mail *</label>
-              <input
-                type="email"
-                className="input w-full text-sm"
-                placeholder="gestor@empresa.com.br"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                autoFocus={mode === 'login'}
-                required
-              />
-            </div>
+            {(mode === 'login' || (mode === 'register' && registerStep === 2)) && (
+              <>
+                <div>
+                  <label className="label text-xs font-semibold block mb-1.5">E-mail corporativo *</label>
+                  <input
+                    type="email"
+                    className="input w-full text-sm"
+                    placeholder="gestor@empresa.com.br"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoFocus
+                    required
+                  />
+                </div>
 
-            <div>
-              <label className="label text-xs font-semibold block mb-1">Senha *</label>
-              <div className="relative">
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  className="input w-full text-sm pr-10"
-                  placeholder="Mínimo de 10 caracteres"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  minLength={10}
-                />
-                <button
-                  type="button"
-                  className="btn-password-toggle"
-                  onClick={() => setShowPassword(!showPassword)}
-                  tabIndex={-1}
-                  aria-label={showPassword ? 'Ocultar senha' : 'Exibir senha'}
-                >
-                  <i className={`fa-solid ${showPassword ? 'fa-eye-slash' : 'fa-eye'}`} aria-hidden="true" />
-                </button>
-              </div>
-            </div>
+                <div>
+                  <label className="label text-xs font-semibold block mb-1.5">Senha *</label>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      className="input w-full text-sm pr-10"
+                      placeholder="Mínimo de 10 caracteres"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      required
+                      minLength={10}
+                    />
+                    <button
+                      type="button"
+                      className="btn-password-toggle"
+                      onClick={() => setShowPassword(!showPassword)}
+                      tabIndex={-1}
+                      aria-label={showPassword ? 'Ocultar senha' : 'Exibir senha'}
+                    >
+                      <i className={`fa-solid ${showPassword ? 'fa-eye-slash' : 'fa-eye'}`} aria-hidden="true" />
+                    </button>
+                  </div>
+                  {mode === 'register' && (
+                    <div className="flex items-center gap-1.5 mt-1.5 text-[11px]">
+                      <i
+                        className={`fa-solid ${passwordValid ? 'fa-circle-check text-success' : 'fa-circle text-muted'}`}
+                        aria-hidden="true"
+                      />
+                      <span className={passwordValid ? 'text-success font-medium' : 'color-text-muted'}>
+                        Mínimo de 10 caracteres ({password.length}/10)
+                      </span>
+                    </div>
+                  )}
+                </div>
 
-            {mode === 'register' && (
-              <label className="flex items-start gap-2 text-[11px] color-text-secondary cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  className="mt-0.5"
-                  checked={acceptedTerms}
-                  onChange={(e) => setAcceptedTerms(e.target.checked)}
-                />
-                <span>
-                  Li e concordo com os{' '}
+                {mode === 'register' && (
+                  <label className="flex items-start gap-2 text-[11px] color-text-secondary cursor-pointer select-none pt-1">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={acceptedTerms}
+                      onChange={(e) => setAcceptedTerms(e.target.checked)}
+                    />
+                    <span>
+                      Li e concordo com os{' '}
+                      <button
+                        type="button"
+                        className="underline text-primary font-medium bg-transparent border-0 p-0 cursor-pointer"
+                        onClick={() => setLegalModal({ open: true, tab: 'terms' })}
+                      >
+                        Termos de Uso
+                      </button>{' '}
+                      e a{' '}
+                      <button
+                        type="button"
+                        className="underline text-primary font-medium bg-transparent border-0 p-0 cursor-pointer"
+                        onClick={() => setLegalModal({ open: true, tab: 'privacy' })}
+                      >
+                        Política de Privacidade (LGPD)
+                      </button>
+                      .
+                    </span>
+                  </label>
+                )}
+
+                <div className="flex items-center gap-2 pt-1">
+                  {mode === 'register' && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary font-medium"
+                      onClick={() => { setRegisterStep(1); setError(null); }}
+                      disabled={loading}
+                    >
+                      <i className="fa-solid fa-arrow-left" aria-hidden="true" />
+                    </button>
+                  )}
                   <button
-                    type="button"
-                    className="underline text-primary font-medium bg-transparent border-0 p-0 cursor-pointer"
-                    onClick={() => setLegalModal({ open: true, tab: 'terms' })}
+                    type="submit"
+                    className="btn btn-primary flex-1 font-semibold"
+                    disabled={loading}
                   >
-                    Termos de Uso
-                  </button>{' '}
-                  e a{' '}
-                  <button
-                    type="button"
-                    className="underline text-primary font-medium bg-transparent border-0 p-0 cursor-pointer"
-                    onClick={() => setLegalModal({ open: true, tab: 'privacy' })}
-                  >
-                    Política de Privacidade (LGPD)
+                    {loading ? (
+                      <><i className="fa-solid fa-spinner fa-spin mr-2" aria-hidden="true" /> Aguarde...</>
+                    ) : mode === 'login' ? (
+                      <><i className="fa-solid fa-right-to-bracket mr-2" aria-hidden="true" /> Entrar na Plataforma</>
+                    ) : (
+                      <><i className="fa-solid fa-user-plus mr-2" aria-hidden="true" /> Criar Conta &amp; Começar</>
+                    )}
                   </button>
-                  .
-                </span>
-              </label>
+                </div>
+              </>
             )}
-
-            <button
-              type="submit"
-              className="btn btn-primary w-full font-semibold"
-              disabled={loading}
-            >
-              {loading ? (
-                <><i className="fa-solid fa-spinner fa-spin mr-2" aria-hidden="true" /> Aguarde...</>
-              ) : mode === 'login' ? (
-                <><i className="fa-solid fa-right-to-bracket mr-2" aria-hidden="true" /> Entrar na Plataforma</>
-              ) : (
-                <><i className="fa-solid fa-user-plus mr-2" aria-hidden="true" /> Criar Conta & Começar</>
-              )}
-            </button>
           </form>
 
           {/* Aviso de Sigilo */}
-          <div className="pt-2 border-t border-border text-[11px] color-text-muted text-center space-y-2">
+          <div className="pt-3 border-t border-border text-[11px] color-text-muted text-center space-y-2">
             <p className="m-0">Ambiente seguro com sigilo e respostas 100% anônimas.</p>
             {onBack && (
               <button type="button" className="btn btn-ghost btn-xs" onClick={onBack}>

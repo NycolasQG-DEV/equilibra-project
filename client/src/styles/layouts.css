@@ -172,17 +172,159 @@
   letter-spacing: -0.01em;
 }
 
-/* Sidebar Footer (User Card) */
+/* Sidebar Footer (Unified Workspace + User Dock) */
 .shell-sidebar-footer {
+  position: relative;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-3);
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
   margin: auto var(--space-3) 0;
   background: var(--sidebar-surface);
   border: 1px solid var(--sidebar-border);
   border-radius: var(--radius-lg);
+}
+
+.shell-org-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--sidebar-text-primary);
+  cursor: pointer;
+  text-align: left;
+  transition: all var(--transition-fast);
+}
+
+.shell-org-trigger:hover,
+.shell-org-trigger[aria-expanded="true"] {
+  background: rgba(99, 102, 241, 0.12);
+  border-color: rgba(99, 102, 241, 0.35);
+}
+
+.shell-org-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  background: rgba(99, 102, 241, 0.18);
+  color: #A5B4FC;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.shell-org-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  line-height: 1.2;
+}
+
+.shell-org-eyebrow {
+  font-size: 9px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--sidebar-text-muted);
+}
+
+.shell-org-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sidebar-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell-org-chevron {
+  font-size: 10px;
+  color: var(--sidebar-text-muted);
+  flex-shrink: 0;
+}
+
+.shell-org-popover {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 8px);
+  background: #161822;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--radius-lg);
+  padding: 6px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.shell-org-popover-header {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--sidebar-text-muted);
+  padding: 4px 8px 6px;
+}
+
+.shell-org-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--sidebar-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.shell-org-option:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--sidebar-text-primary);
+}
+
+.shell-org-option.active {
+  background: rgba(99, 102, 241, 0.16);
+  border-color: rgba(99, 102, 241, 0.32);
+  color: #FFFFFF;
+  font-weight: 600;
+}
+
+.shell-org-manage {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--sidebar-border);
+}
+
+.shell-footer-divider {
+  height: 1px;
+  background: var(--sidebar-border);
+  margin: 0 2px;
+}
+
+.shell-user-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 
 .shell-user-card {
@@ -289,8 +431,21 @@
 
   .shell-brand-info,
   .shell-nav-label,
-  .shell-user-details {
+  .shell-user-details,
+  .shell-org-meta,
+  .shell-org-chevron {
     display: none;
+  }
+
+  .shell-org-trigger {
+    justify-content: center;
+    padding: 6px;
+  }
+
+  .shell-user-row {
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
   }
 
   .shell-brand {

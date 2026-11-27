@@ -143,7 +143,7 @@ export const SurveyCreateModal: React.FC<SurveyCreateModalProps> = ({
           {/* Seleção do Modelo Científico do Catálogo */}
           <div>
             <label className="label text-xs font-semibold block mb-2">Instrumento do Catálogo *</label>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3">
               {CATALOG_MODELS.map((item) => (
                 <div
                   key={item.id}

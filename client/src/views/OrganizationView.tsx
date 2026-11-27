@@ -11,8 +11,9 @@ export const OrganizationView: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  // Modal de Membro
+  // Modal de Membro (2 etapas)
   const [memberModal, setMemberModal] = useState(false);
+  const [memberStep, setMemberStep] = useState<1 | 2>(1);
   const [memberName, setMemberName] = useState('');
   const [memberEmail, setMemberEmail] = useState('');
   const [memberRole, setMemberRole] = useState('');
@@ -27,8 +28,9 @@ export const OrganizationView: React.FC = () => {
   const [groupSector, setGroupSector] = useState('');
   const [groupSubmitting, setGroupSubmitting] = useState(false);
 
-  // Modal de Empresa Cliente (CNPJ)
+  // Modal de Empresa Cliente (CNPJ) (2 etapas)
   const [companyModal, setCompanyModal] = useState(false);
+  const [companyStep, setCompanyStep] = useState<1 | 2>(1);
   const [compName, setCompName] = useState('');
   const [compCnpj, setCompCnpj] = useState('');
   const [compCnae, setCompCnae] = useState('');
@@ -76,10 +78,29 @@ export const OrganizationView: React.FC = () => {
     setTimeout(() => setSuccess(null), 4000);
   };
 
+  const openMemberModal = () => {
+    setError(null);
+    setMemberStep(1);
+    setMemberGroupIds(groups.length > 0 ? [groups[0].id] : []);
+    setMemberModal(true);
+  };
+
+  const openCompanyModal = () => {
+    setError(null);
+    setCompanyStep(1);
+    setCompanyModal(true);
+  };
+
   const handleCreateMember = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!memberName.trim() || !memberEmail.trim()) {
       setError('Informe nome e e-mail do colaborador.');
+      setMemberStep(1);
+      return;
+    }
+    if (memberStep === 1) {
+      setError(null);
+      setMemberStep(2);
       return;
     }
     try {
@@ -94,6 +115,7 @@ export const OrganizationView: React.FC = () => {
       });
       showSuccess('Colaborador adicionado com sucesso!');
       setMemberModal(false);
+      setMemberStep(1);
       setMemberName(''); setMemberEmail(''); setMemberRole(''); setMemberDept(''); setMemberGroupIds([]);
       await loadData();
     } catch (err: any) {
@@ -142,6 +164,12 @@ export const OrganizationView: React.FC = () => {
     e.preventDefault();
     if (!compName.trim()) {
       setError('Informe o nome ou razão social da empresa.');
+      setCompanyStep(1);
+      return;
+    }
+    if (companyStep === 1) {
+      setError(null);
+      setCompanyStep(2);
       return;
     }
     try {
@@ -156,8 +184,9 @@ export const OrganizationView: React.FC = () => {
           ? { name: rtName.trim(), registry: rtRegistry.trim(), uf: rtUf.trim() }
           : undefined,
       });
-      showSuccess('Empresa cliente cadastrada! Use o seletor na barra lateral para alternar.');
+      showSuccess('Empresa cliente cadastrada! Troque de empresa no menu inferior da barra lateral.');
       setCompanyModal(false);
+      setCompanyStep(1);
       setCompName(''); setCompCnpj(''); setCompCnae(''); setCompRiskGrade(2);
       setRtName(''); setRtRegistry(''); setRtUf('');
       await loadData();
@@ -199,7 +228,7 @@ export const OrganizationView: React.FC = () => {
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            onClick={() => setCompanyModal(true)}
+            onClick={openCompanyModal}
           >
             <i className="fa-solid fa-building mr-1" aria-hidden="true" /> Nova Empresa (CNPJ)
           </button>
@@ -213,7 +242,7 @@ export const OrganizationView: React.FC = () => {
           <button
             type="button"
             className="btn btn-primary btn-sm"
-            onClick={() => { setMemberGroupIds(groups.length > 0 ? [groups[0].id] : []); setMemberModal(true); }}
+            onClick={openMemberModal}
           >
             <i className="fa-solid fa-user-plus mr-1" aria-hidden="true" /> Adicionar Colaborador
           </button>
@@ -462,57 +491,115 @@ export const OrganizationView: React.FC = () => {
         )
       )}
 
-      {/* Modal de Novo Colaborador */}
+      {/* Modal de Novo Colaborador (2 etapas leves) */}
       {memberModal && (
         <div className="dialog-overlay" role="dialog" aria-modal="true">
-          <div className="dialog-box max-w-lg">
+          <div className="dialog-box max-w-md">
             <div className="dialog-header flex items-center justify-between pb-3 border-b border-border">
-              <h2 className="dialog-title text-sm font-bold m-0 text-primary">Adicionar Colaborador</h2>
+              <div>
+                <h2 className="dialog-title text-sm font-bold m-0 text-primary">Adicionar Colaborador</h2>
+                <span className="text-[11px] color-text-muted">
+                  {memberStep === 1 ? 'Etapa 1 de 2 · Identificação' : 'Etapa 2 de 2 · Cargo & Grupos (opcional)'}
+                </span>
+              </div>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMemberModal(false)}>
                 <i className="fa-solid fa-xmark" aria-hidden="true" />
               </button>
             </div>
-            <form onSubmit={handleCreateMember} className="dialog-body space-y-3 pt-3">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                  <label className="label text-xs font-semibold block mb-1">Nome Completo *</label>
-                  <input type="text" className="input w-full text-xs" placeholder="Ex: Maria Silva" value={memberName} onChange={(e) => setMemberName(e.target.value)} required />
-                </div>
-                <div>
-                  <label className="label text-xs font-semibold block mb-1">E-mail de Contato *</label>
-                  <input type="email" className="input w-full text-xs" placeholder="maria@empresa.com.br" value={memberEmail} onChange={(e) => setMemberEmail(e.target.value)} required />
-                </div>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                  <label className="label text-xs font-semibold block mb-1">Função / Cargo</label>
-                  <input type="text" className="input w-full text-xs" placeholder="Ex: Analista de RH" value={memberRole} onChange={(e) => setMemberRole(e.target.value)} />
-                </div>
-                <div>
-                  <label className="label text-xs font-semibold block mb-1">Departamento / Setor</label>
-                  <input type="text" className="input w-full text-xs" placeholder="Ex: Recursos Humanos" value={memberDept} onChange={(e) => setMemberDept(e.target.value)} />
-                </div>
-              </div>
-              <div>
-                <label className="label text-xs font-semibold block mb-1">Incluir nos Grupos de Escuta</label>
-                <div className="flex flex-wrap gap-2">
-                  {groups.map((g) => (
-                    <button
-                      type="button"
-                      key={g.id}
-                      className={`btn btn-xs ${memberGroupIds.includes(g.id) ? 'btn-primary' : 'btn-secondary'}`}
-                      onClick={() => toggleMemberGroup(g.id)}
-                    >
-                      {memberGroupIds.includes(g.id) && <i className="fa-solid fa-check mr-1 text-[10px]" aria-hidden="true" />}
-                      {g.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="dialog-footer flex justify-end gap-2 pt-2 border-t border-border">
-                <button type="button" className="btn btn-secondary btn-xs" onClick={() => setMemberModal(false)}>Cancelar</button>
+            <div className="w-full h-1 bg-surface-subtle">
+              <div
+                className="h-full bg-primary transition-all duration-300"
+                style={{ width: memberStep === 1 ? '50%' : '100%' }}
+              />
+            </div>
+            <form onSubmit={handleCreateMember} className="dialog-body space-y-4 pt-4">
+              {memberStep === 1 ? (
+                <>
+                  <div>
+                    <label className="label text-xs font-semibold block mb-1.5">Nome Completo *</label>
+                    <input
+                      type="text"
+                      className="input w-full text-sm"
+                      placeholder="Ex: Maria Silva"
+                      value={memberName}
+                      onChange={(e) => setMemberName(e.target.value)}
+                      autoFocus
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="label text-xs font-semibold block mb-1.5">E-mail de Contato *</label>
+                    <input
+                      type="email"
+                      className="input w-full text-sm"
+                      placeholder="maria@empresa.com.br"
+                      value={memberEmail}
+                      onChange={(e) => setMemberEmail(e.target.value)}
+                      required
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                      <label className="label text-xs font-semibold block mb-1.5">Função / Cargo</label>
+                      <input
+                        type="text"
+                        className="input w-full text-xs"
+                        placeholder="Ex: Analista de RH"
+                        value={memberRole}
+                        onChange={(e) => setMemberRole(e.target.value)}
+                        autoFocus
+                      />
+                    </div>
+                    <div>
+                      <label className="label text-xs font-semibold block mb-1.5">Departamento</label>
+                      <input
+                        type="text"
+                        className="input w-full text-xs"
+                        placeholder="Ex: Recursos Humanos"
+                        value={memberDept}
+                        onChange={(e) => setMemberDept(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="label text-xs font-semibold block mb-1.5">Incluir nos Setores / GHEs</label>
+                    <div className="flex flex-wrap gap-2">
+                      {groups.map((g) => (
+                        <button
+                          type="button"
+                          key={g.id}
+                          className={`btn btn-xs ${memberGroupIds.includes(g.id) ? 'btn-primary' : 'btn-secondary'}`}
+                          onClick={() => toggleMemberGroup(g.id)}
+                        >
+                          {memberGroupIds.includes(g.id) && <i className="fa-solid fa-check mr-1 text-[10px]" aria-hidden="true" />}
+                          {g.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+              <div className="dialog-footer flex justify-between gap-2 pt-3 border-t border-border">
+                {memberStep === 2 ? (
+                  <button type="button" className="btn btn-secondary btn-xs" onClick={() => setMemberStep(1)}>
+                    <i className="fa-solid fa-arrow-left mr-1" aria-hidden="true" /> Voltar
+                  </button>
+                ) : (
+                  <button type="button" className="btn btn-secondary btn-xs" onClick={() => setMemberModal(false)}>
+                    Cancelar
+                  </button>
+                )}
                 <button type="submit" className="btn btn-primary btn-xs" disabled={memberSubmitting}>
-                  {memberSubmitting ? 'Salvando...' : 'Adicionar Colaborador'}
+                  {memberStep === 1 ? (
+                    <>Continuar <i className="fa-solid fa-arrow-right ml-1" aria-hidden="true" /></>
+                  ) : memberSubmitting ? (
+                    'Salvando...'
+                  ) : (
+                    'Concluir Cadastro'
+                  )}
                 </button>
               </div>
             </form>
@@ -523,30 +610,41 @@ export const OrganizationView: React.FC = () => {
       {/* Modal de Novo Setor */}
       {groupModal && (
         <div className="dialog-overlay" role="dialog" aria-modal="true">
-          <div className="dialog-box max-w-sm">
+          <div className="dialog-box max-w-md">
             <div className="dialog-header flex items-center justify-between pb-3 border-b border-border">
               <h2 className="dialog-title text-sm font-bold m-0 text-primary">Criar Setor / Grupo de Risco</h2>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setGroupModal(false)}>
                 <i className="fa-solid fa-xmark" aria-hidden="true" />
               </button>
             </div>
-            <form onSubmit={handleCreateGroup} className="dialog-body space-y-3 pt-3">
+            <form onSubmit={handleCreateGroup} className="dialog-body space-y-4 pt-4">
               <div>
-                <label className="label text-xs font-semibold block mb-1">Nome do Setor / GHE *</label>
-                <input type="text" className="input w-full text-xs" placeholder="Ex: GHE-01 Soldagem / Administrativo" value={groupName} onChange={(e) => setGroupName(e.target.value)} required />
+                <label className="label text-xs font-semibold block mb-1.5">Nome do Setor / GHE *</label>
+                <input
+                  type="text"
+                  className="input w-full text-sm"
+                  placeholder="Ex: GHE-01 Soldagem / Administrativo"
+                  value={groupName}
+                  onChange={(e) => setGroupName(e.target.value)}
+                  autoFocus
+                  required
+                />
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="label text-xs font-semibold block mb-1">Código GHE</label>
+                  <label className="label text-xs font-semibold block mb-1.5">Código GHE (opcional)</label>
                   <input type="text" className="input w-full text-xs" placeholder="Ex: GHE-01" value={groupGheCode} onChange={(e) => setGroupGheCode(e.target.value)} />
                 </div>
                 <div>
-                  <label className="label text-xs font-semibold block mb-1">Setor</label>
+                  <label className="label text-xs font-semibold block mb-1.5">Setor (opcional)</label>
                   <input type="text" className="input w-full text-xs" placeholder="Ex: Produção" value={groupSector} onChange={(e) => setGroupSector(e.target.value)} />
                 </div>
               </div>
-              <p className="text-[11px] color-text-muted">O setor precisa ter no mínimo 5 colaboradores para que os dados sejam divulgados no relatório (proteção de privacidade e sigilo estatístico).</p>
-              <div className="dialog-footer flex justify-end gap-2 pt-2 border-t border-border">
+              <div className="p-3 rounded-lg bg-primary-subtle border border-primary-border text-[11px] color-text-secondary flex items-start gap-2">
+                <i className="fa-solid fa-shield-halved text-primary mt-0.5" aria-hidden="true" />
+                <span>O setor precisa de no mínimo 5 colaboradores para exibir recortes no relatório, preservando o sigilo estatístico.</span>
+              </div>
+              <div className="dialog-footer flex justify-end gap-2 pt-3 border-t border-border">
                 <button type="button" className="btn btn-secondary btn-xs" onClick={() => setGroupModal(false)}>Cancelar</button>
                 <button type="submit" className="btn btn-primary btn-xs" disabled={groupSubmitting}>
                   {groupSubmitting ? 'Criando...' : 'Criar Setor / GHE'}
@@ -557,49 +655,130 @@ export const OrganizationView: React.FC = () => {
         </div>
       )}
 
-      {/* Modal de Nova Empresa Cliente */}
+      {/* Modal de Nova Empresa Cliente (2 etapas leves) */}
       {companyModal && (
         <div className="dialog-overlay" role="dialog" aria-modal="true">
           <div className="dialog-box max-w-md">
             <div className="dialog-header flex items-center justify-between pb-3 border-b border-border">
-              <h2 className="dialog-title text-sm font-bold m-0 text-primary">Cadastrar Empresa Cliente (CNPJ)</h2>
+              <div>
+                <h2 className="dialog-title text-sm font-bold m-0 text-primary">Cadastrar Empresa Cliente</h2>
+                <span className="text-[11px] color-text-muted">
+                  {companyStep === 1 ? 'Etapa 1 de 2 · Dados da Empresa' : 'Etapa 2 de 2 · CNAE & Responsável Técnico (opcional)'}
+                </span>
+              </div>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCompanyModal(false)}>
                 <i className="fa-solid fa-xmark" aria-hidden="true" />
               </button>
             </div>
-            <form onSubmit={handleCreateCompany} className="dialog-body space-y-3 pt-3">
-              <div>
-                <label className="label text-xs font-semibold block mb-1">Razão Social / Nome *</label>
-                <input type="text" className="input w-full text-xs" placeholder="Ex: Metalúrgica Beta Ltda" value={compName} onChange={(e) => setCompName(e.target.value)} required />
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                <div className="col-span-2">
-                  <label className="label text-xs font-semibold block mb-1">CNPJ (14 dígitos)</label>
-                  <input type="text" className="input w-full text-xs" placeholder="00.000.000/0001-00" value={compCnpj} onChange={(e) => setCompCnpj(e.target.value)} />
-                </div>
-                <div>
-                  <label className="label text-xs font-semibold block mb-1">Grau Risco</label>
-                  <select className="input w-full text-xs" value={compRiskGrade} onChange={(e) => setCompRiskGrade(Number(e.target.value))}>
-                    {[1, 2, 3, 4].map((g) => <option key={g} value={g}>Grau {g}</option>)}
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label className="label text-xs font-semibold block mb-1">CNAE Principal</label>
-                <input type="text" className="input w-full text-xs" placeholder="Ex: 2599-3/99" value={compCnae} onChange={(e) => setCompCnae(e.target.value)} />
-              </div>
-              <div className="pt-2 border-t border-border space-y-2">
-                <span className="text-[11px] font-semibold color-text-secondary block">Responsável Técnico (Opcional — para Dossiê PGR)</span>
-                <input type="text" className="input w-full text-xs" placeholder="Nome completo do RT" value={rtName} onChange={(e) => setRtName(e.target.value)} />
-                <div className="grid grid-cols-3 gap-2">
-                  <input type="text" className="input w-full text-xs col-span-2" placeholder="Registro (CREA / CRM / CRP)" value={rtRegistry} onChange={(e) => setRtRegistry(e.target.value)} />
-                  <input type="text" className="input w-full text-xs" placeholder="UF" maxLength={2} value={rtUf} onChange={(e) => setRtUf(e.target.value)} />
-                </div>
-              </div>
-              <div className="dialog-footer flex justify-end gap-2 pt-2 border-t border-border">
-                <button type="button" className="btn btn-secondary btn-xs" onClick={() => setCompanyModal(false)}>Cancelar</button>
+            <div className="w-full h-1 bg-surface-subtle">
+              <div
+                className="h-full bg-primary transition-all duration-300"
+                style={{ width: companyStep === 1 ? '50%' : '100%' }}
+              />
+            </div>
+            <form onSubmit={handleCreateCompany} className="dialog-body space-y-4 pt-4">
+              {companyStep === 1 ? (
+                <>
+                  <div>
+                    <label className="label text-xs font-semibold block mb-1.5">Razão Social / Nome *</label>
+                    <input
+                      type="text"
+                      className="input w-full text-sm"
+                      placeholder="Ex: Metalúrgica Beta Ltda"
+                      value={compName}
+                      onChange={(e) => setCompName(e.target.value)}
+                      autoFocus
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="label text-xs font-semibold block mb-1.5">CNPJ (opcional)</label>
+                    <input
+                      type="text"
+                      className="input w-full text-sm"
+                      placeholder="00.000.000/0001-00"
+                      value={compCnpj}
+                      onChange={(e) => setCompCnpj(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="label text-xs font-semibold block mb-1.5">Grau de Risco (NR-4)</label>
+                    <div className="grid grid-cols-4 gap-2">
+                      {[1, 2, 3, 4].map((g) => (
+                        <button
+                          key={g}
+                          type="button"
+                          onClick={() => setCompRiskGrade(g)}
+                          className={`btn btn-xs ${compRiskGrade === g ? 'btn-primary' : 'btn-secondary'}`}
+                        >
+                          Grau {g}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <label className="label text-xs font-semibold block mb-1.5">CNAE Principal (opcional)</label>
+                    <input
+                      type="text"
+                      className="input w-full text-xs"
+                      placeholder="Ex: 2599-3/99"
+                      value={compCnae}
+                      onChange={(e) => setCompCnae(e.target.value)}
+                      autoFocus
+                    />
+                  </div>
+                  <div className="pt-2 border-t border-border space-y-2.5">
+                    <span className="text-[11px] font-semibold color-text-secondary block">
+                      Responsável Técnico (Opcional — para Dossiê PGR)
+                    </span>
+                    <input
+                      type="text"
+                      className="input w-full text-xs"
+                      placeholder="Nome completo do RT"
+                      value={rtName}
+                      onChange={(e) => setRtName(e.target.value)}
+                    />
+                    <div className="grid grid-cols-3 gap-2">
+                      <input
+                        type="text"
+                        className="input w-full text-xs col-span-2"
+                        placeholder="Registro (CREA / CRM / CRP)"
+                        value={rtRegistry}
+                        onChange={(e) => setRtRegistry(e.target.value)}
+                      />
+                      <input
+                        type="text"
+                        className="input w-full text-xs"
+                        placeholder="UF"
+                        maxLength={2}
+                        value={rtUf}
+                        onChange={(e) => setRtUf(e.target.value.toUpperCase())}
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
+              <div className="dialog-footer flex justify-between gap-2 pt-3 border-t border-border">
+                {companyStep === 2 ? (
+                  <button type="button" className="btn btn-secondary btn-xs" onClick={() => setCompanyStep(1)}>
+                    <i className="fa-solid fa-arrow-left mr-1" aria-hidden="true" /> Voltar
+                  </button>
+                ) : (
+                  <button type="button" className="btn btn-secondary btn-xs" onClick={() => setCompanyModal(false)}>
+                    Cancelar
+                  </button>
+                )}
                 <button type="submit" className="btn btn-primary btn-xs" disabled={compSubmitting}>
-                  {compSubmitting ? 'Salvando...' : 'Cadastrar Empresa'}
+                  {companyStep === 1 ? (
+                    <>Continuar <i className="fa-solid fa-arrow-right ml-1" aria-hidden="true" /></>
+                  ) : compSubmitting ? (
+                    'Salvando...'
+                  ) : (
+                    'Cadastrar Empresa'
+                  )}
                 </button>
               </div>
             </form>
