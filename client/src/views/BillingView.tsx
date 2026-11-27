@@ -108,7 +108,7 @@ export const BillingView: React.FC = () => {
   const activeSub = data?.subscriptions?.find((s) => s.paidUntil && Date.parse(s.paidUntil) > Date.now());
 
   return (
-    <div className="page-container space-y-6">
+    <div className="space-y-6">
       <div className="page-header">
         <div>
           <h1 className="page-title">Planos & Assinatura</h1>

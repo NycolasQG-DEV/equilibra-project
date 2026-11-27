@@ -428,47 +428,48 @@ const App: React.FC = () => {
         const activeSettingsTab = route === 'planos' ? 'billing' : settingsTab;
         return (
           <div className="page-container space-y-6">
-            <div className="page-header">
-              <div>
-                <h1 className="page-title">Configurações do Workspace</h1>
-                <p className="page-subtitle">
-                  Dados da empresa, assinatura, integrações e preferências da conta.
-                </p>
+            <div className="max-w-4xl mx-auto space-y-6">
+              <div className="page-header">
+                <div>
+                  <h1 className="page-title">Configurações do Workspace</h1>
+                  <p className="page-subtitle">
+                    Dados da empresa, assinatura e preferências da conta.
+                  </p>
+                </div>
               </div>
-            </div>
 
-            <div className="filter-tabs" role="tablist">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeSettingsTab === 'account'}
-                className={`filter-tab ${activeSettingsTab === 'account' ? 'active' : ''}`}
-                onClick={() => {
-                  setSettingsTab('account');
-                  if (route === 'planos') setRoute('configuracoes');
-                  window.history.pushState(null, '', '/configuracoes');
-                }}
-              >
-                <i className="fa-solid fa-sliders mr-1.5" aria-hidden="true" /> Conta &amp; Workspace
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeSettingsTab === 'billing'}
-                className={`filter-tab ${activeSettingsTab === 'billing' ? 'active' : ''}`}
-                onClick={() => {
-                  setSettingsTab('billing');
-                  window.history.pushState(null, '', '/configuracoes?tab=billing');
-                }}
-              >
-                <i className="fa-solid fa-credit-card mr-1.5" aria-hidden="true" /> Planos &amp; Assinatura
-              </button>
-            </div>
+              <div className="filter-tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeSettingsTab === 'account'}
+                  className={`filter-tab ${activeSettingsTab === 'account' ? 'active' : ''}`}
+                  onClick={() => {
+                    setSettingsTab('account');
+                    if (route === 'planos') setRoute('configuracoes');
+                    window.history.pushState(null, '', '/configuracoes');
+                  }}
+                >
+                  <i className="fa-solid fa-sliders mr-1.5" aria-hidden="true" /> Conta &amp; Workspace
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeSettingsTab === 'billing'}
+                  className={`filter-tab ${activeSettingsTab === 'billing' ? 'active' : ''}`}
+                  onClick={() => {
+                    setSettingsTab('billing');
+                    window.history.pushState(null, '', '/configuracoes?tab=billing');
+                  }}
+                >
+                  <i className="fa-solid fa-credit-card mr-1.5" aria-hidden="true" /> Planos &amp; Assinatura
+                </button>
+              </div>
 
-            {activeSettingsTab === 'billing' ? (
-              <BillingView />
-            ) : (
-            <div className="max-w-2xl">
+              {activeSettingsTab === 'billing' ? (
+                <BillingView />
+              ) : (
+              <div className="w-full">
               {/* Perfil da Empresa e Conta */}
               <div className="card p-5 bg-surface border border-border space-y-4">
                 <div className="flex items-center justify-between pb-3 border-b border-border">
@@ -573,8 +574,9 @@ const App: React.FC = () => {
                 </div>
               </div>
 
+              </div>
+              )}
             </div>
-            )}
           </div>
         );
 

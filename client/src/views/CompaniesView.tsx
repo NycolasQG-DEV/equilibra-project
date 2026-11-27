@@ -162,30 +162,30 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
     <div style={{ minHeight: '100vh', background: 'var(--color-bg)', display: 'flex', flexDirection: 'column' }}>
       {/* Barra superior minimalista */}
       <header style={{ borderBottom: '1px solid var(--color-border)', background: 'var(--color-surface)' }}>
-        <div style={{ maxWidth: 820, margin: '0 auto', padding: '0 24px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ maxWidth: 960, margin: '0 auto', padding: '0 24px', height: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div style={{
-              width: 32, height: 32, borderRadius: 8,
+              width: 34, height: 34, borderRadius: 8,
               background: 'var(--color-primary)', color: '#fff',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13,
+              display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14,
             }}>
               <i className="fa-solid fa-scale-balanced" aria-hidden="true" />
             </div>
-            <span style={{ fontWeight: 700, fontSize: 15, color: 'var(--color-text-primary)', letterSpacing: '-0.02em' }}>
+            <span style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 17, color: 'var(--color-text-primary)', letterSpacing: '-0.02em' }}>
               Equilibra
             </span>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             {user && (
-              <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }} className="hidden sm:inline">
+              <span style={{ fontSize: 14, color: 'var(--color-text-muted)' }} className="hidden sm:inline">
                 {user.name}
               </span>
             )}
             {onLogout && (
               <button
                 type="button"
-                className="btn btn-ghost btn-xs"
+                className="btn btn-ghost btn-sm"
                 onClick={onLogout}
                 style={{ color: 'var(--color-text-secondary)' }}
               >
@@ -198,16 +198,16 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
       </header>
 
       {/* Conteúdo centralizado e focado */}
-      <main style={{ flex: 1, width: '100%', maxWidth: 820, margin: '0 auto', padding: '48px 24px 64px' }}>
-        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 28 }}>
+      <main style={{ flex: 1, width: '100%', maxWidth: 960, margin: '0 auto', padding: '52px 24px 72px' }}>
+        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 32 }}>
           <div>
-            <p style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-primary)', margin: '0 0 6px' }}>
+            <p style={{ fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-primary)', margin: '0 0 6px' }}>
               Ambientes de Trabalho
             </p>
-            <h1 style={{ fontSize: 24, fontWeight: 700, color: 'var(--color-text-primary)', letterSpacing: '-0.025em', margin: 0 }}>
+            <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 28, fontWeight: 700, color: 'var(--color-text-primary)', letterSpacing: '-0.025em', margin: 0 }}>
               Selecione uma empresa
             </h1>
-            <p style={{ fontSize: 13, color: 'var(--color-text-secondary)', margin: '4px 0 0' }}>
+            <p style={{ fontSize: 15, color: 'var(--color-text-secondary)', margin: '6px 0 0' }}>
               Acesse o painel NR-1 de uma organização ou cadastre um novo CNPJ.
             </p>
           </div>
