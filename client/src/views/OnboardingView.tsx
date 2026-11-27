@@ -254,44 +254,98 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({ onComplete, onSk
     ),
 
     review: (
-      <div className="space-y-4">
-        <div className="p-3.5 bg-primary-subtle border border-primary-border rounded-xl text-xs flex items-start gap-2.5">
-          <i className="fa-solid fa-circle-check text-primary mt-0.5" aria-hidden="true" />
-          <div>
-            <div className="font-semibold text-primary">Ambiente pronto para configurar!</div>
-            <p className="color-text-secondary m-0 mt-0.5">
-              Você poderá editar CNPJ, CNAE, responsáveis técnicos e adicionar mais setores a qualquer momento em <strong>Empresas &amp; GHEs</strong>.
-            </p>
+      <div className="space-y-5">
+        {/* Resumo visual centrado */}
+        <div className="flex flex-col items-center text-center py-2">
+          <div style={{
+            width: 52, height: 52, borderRadius: '50%',
+            background: 'var(--color-success-bg)',
+            border: '1px solid var(--color-success-border)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            marginBottom: 12,
+          }}>
+            <i className="fa-solid fa-circle-check" style={{ fontSize: 22, color: 'var(--color-success)' }} aria-hidden="true" />
           </div>
+          <p className="font-semibold color-text-primary m-0" style={{ fontSize: 15 }}>
+            {companyName || 'Sua Empresa'}
+          </p>
+          <p className="color-text-muted m-0 mt-1" style={{ fontSize: 12 }}>
+            {[
+              COMPANY_SIZES.find((s) => s.id === size)?.label,
+              sector,
+            ].filter(Boolean).join(' · ') || 'Pronto para começar'}
+          </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div className="card p-4 bg-surface border border-border space-y-1.5">
-            <h4 className="text-xs font-bold text-primary flex items-center gap-1.5 m-0">
-              <i className="fa-solid fa-building" aria-hidden="true" /> Empresa
-            </h4>
-            <div className="text-xs space-y-1 color-text-secondary pt-1">
-              <p className="m-0"><strong>Nome:</strong> {companyName || '—'}</p>
-              <p className="m-0"><strong>Porte:</strong> {COMPANY_SIZES.find((s) => s.id === size)?.label || 'Não informado'}</p>
-              <p className="m-0"><strong>Ramo:</strong> {sector || 'Não informado'}</p>
-            </div>
-          </div>
+        {/* Linha divisória */}
+        <div style={{ height: 1, background: 'var(--color-border)' }} />
 
-          <div className="card p-4 bg-surface border border-border space-y-1.5">
-            <h4 className="text-xs font-bold text-primary flex items-center gap-1.5 m-0">
-              <i className="fa-solid fa-layer-group" aria-hidden="true" /> Setores ({departments.length || 1})
-            </h4>
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {departments.length > 0 ? (
-                departments.map((d) => (
-                  <span key={d} className="badge badge-primary text-[10px]">{d}</span>
-                ))
-              ) : (
-                <span className="badge badge-neutral text-[10px]">Geral (padrão)</span>
+        {/* Itens do resumo em lista compacta */}
+        <div className="space-y-3">
+          {/* Empresa */}
+          <div style={{
+            display: 'flex', alignItems: 'flex-start', gap: 12,
+            padding: '12px 14px',
+            borderRadius: 'var(--radius-lg)',
+            border: '1px solid var(--color-border)',
+            background: 'var(--color-surface)',
+          }}>
+            <div style={{
+              width: 32, height: 32, flexShrink: 0,
+              borderRadius: 8,
+              background: 'var(--color-primary-subtle)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }}>
+              <i className="fa-solid fa-building" style={{ fontSize: 13, color: 'var(--color-primary)' }} aria-hidden="true" />
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 2 }}>Empresa</div>
+              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)' }}>{companyName || '—'}</div>
+              {(size || sector) && (
+                <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 2 }}>
+                  {[COMPANY_SIZES.find((s) => s.id === size)?.label, sector].filter(Boolean).join(' · ')}
+                </div>
               )}
             </div>
           </div>
+
+          {/* Setores */}
+          <div style={{
+            display: 'flex', alignItems: 'flex-start', gap: 12,
+            padding: '12px 14px',
+            borderRadius: 'var(--radius-lg)',
+            border: '1px solid var(--color-border)',
+            background: 'var(--color-surface)',
+          }}>
+            <div style={{
+              width: 32, height: 32, flexShrink: 0,
+              borderRadius: 8,
+              background: 'var(--color-primary-subtle)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }}>
+              <i className="fa-solid fa-layer-group" style={{ fontSize: 13, color: 'var(--color-primary)' }} aria-hidden="true" />
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>
+                Setores / GHEs ({departments.length || 1})
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {departments.length > 0 ? (
+                  departments.map((d) => (
+                    <span key={d} className="badge badge-primary" style={{ fontSize: 11 }}>{d}</span>
+                  ))
+                ) : (
+                  <span className="badge badge-neutral" style={{ fontSize: 11 }}>Geral (padrão)</span>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
+
+        {/* Nota de rodapé */}
+        <p style={{ fontSize: 11, color: 'var(--color-text-muted)', textAlign: 'center', margin: 0 }}>
+          Você pode editar CNPJ, CNAE e responsável técnico depois em <strong style={{ color: 'var(--color-text-secondary)' }}>Empresas</strong>.
+        </p>
       </div>
     ),
   };
