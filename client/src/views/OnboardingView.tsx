@@ -139,9 +139,10 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({ onComplete, onSk
           />
         </div>
 
+        {/* Porte: chips horizontais, não cards verticais */}
         <div>
           <label className="label text-xs font-semibold block mb-2">Porte aproximado</label>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div style={{ display: 'flex', gap: 8 }}>
             {COMPANY_SIZES.map((item) => {
               const selected = size === item.id;
               return (
@@ -149,14 +150,23 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({ onComplete, onSk
                   key={item.id}
                   type="button"
                   onClick={() => setSize(item.id)}
-                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                    selected
-                      ? 'border-primary bg-primary-subtle text-primary shadow-xs'
-                      : 'border-border bg-surface hover:border-border-strong'
-                  }`}
+                  style={{
+                    flex: 1,
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    border: `1.5px solid ${selected ? 'var(--color-primary)' : 'var(--color-border)'}`,
+                    background: selected ? 'var(--color-primary-subtle)' : 'var(--color-surface)',
+                    cursor: 'pointer',
+                    textAlign: 'center',
+                    transition: 'all 0.15s',
+                  }}
                 >
-                  <div className="font-semibold text-xs">{item.label}</div>
-                  <div className="text-[11px] color-text-secondary mt-0.5">{item.sub}</div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: selected ? 'var(--color-primary)' : 'var(--color-text-primary)' }}>
+                    {item.label}
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 2 }}>
+                    {item.sub}
+                  </div>
                 </button>
               );
             })}
@@ -164,7 +174,9 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({ onComplete, onSk
         </div>
 
         <div>
-          <label className="label text-xs font-semibold block mb-1.5">CNPJ (opcional)</label>
+          <label className="label text-xs font-semibold block mb-1.5">
+            CNPJ <span style={{ fontWeight: 400, color: 'var(--color-text-muted)' }}>(opcional)</span>
+          </label>
           <input
             type="text"
             className="input w-full"
@@ -180,15 +192,24 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({ onComplete, onSk
       <div className="space-y-5">
         <div>
           <label className="label text-xs font-semibold block mb-2">Ramo de Atuação</label>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-1.5">
             {SECTORS.map((s) => (
               <button
                 type="button"
                 key={s}
-                className={`btn btn-xs ${sector === s ? 'btn-primary' : 'btn-secondary'}`}
+                style={{
+                  padding: '5px 12px',
+                  borderRadius: 20,
+                  fontSize: 12,
+                  fontWeight: sector === s ? 600 : 400,
+                  border: `1.5px solid ${sector === s ? 'var(--color-primary)' : 'var(--color-border)'}`,
+                  background: sector === s ? 'var(--color-primary-subtle)' : 'transparent',
+                  color: sector === s ? 'var(--color-primary)' : 'var(--color-text-secondary)',
+                  cursor: 'pointer',
+                  transition: 'all 0.12s',
+                }}
                 onClick={() => setSector(s)}
               >
-                {sector === s && <i className="fa-solid fa-check mr-1 text-[10px]" aria-hidden="true" />}
                 {s}
               </button>
             ))}
@@ -196,9 +217,9 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({ onComplete, onSk
         </div>
 
         <div>
-          <label className="label text-xs font-semibold block mb-1">Setores / GHEs iniciais</label>
-          <p className="text-[11px] color-text-muted mb-2.5">
-            Selecione sugestões com 1 clique ou digite os setores da empresa. Setores com ≥ 5 respostas exibem recorte próprio.
+          <label className="label text-xs font-semibold block mb-1.5">Setores / GHEs iniciais</label>
+          <p style={{ fontSize: 11, color: 'var(--color-text-muted)', margin: '0 0 10px' }}>
+            Clique para adicionar ou digite abaixo. Setores com ≥ 5 respostas geram relatório próprio.
           </p>
 
           <div className="flex flex-wrap gap-1.5 mb-3">
@@ -208,10 +229,20 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({ onComplete, onSk
                 <button
                   key={dept}
                   type="button"
-                  className={`btn btn-xs ${active ? 'btn-primary' : 'btn-secondary'}`}
+                  style={{
+                    padding: '5px 12px',
+                    borderRadius: 20,
+                    fontSize: 12,
+                    fontWeight: active ? 600 : 400,
+                    border: `1.5px solid ${active ? 'var(--color-primary)' : 'var(--color-border)'}`,
+                    background: active ? 'var(--color-primary-subtle)' : 'transparent',
+                    color: active ? 'var(--color-primary)' : 'var(--color-text-secondary)',
+                    cursor: 'pointer',
+                    transition: 'all 0.12s',
+                  }}
                   onClick={() => toggleDepartment(dept)}
                 >
-                  <i className={`fa-solid ${active ? 'fa-check' : 'fa-plus'} mr-1 text-[10px]`} aria-hidden="true" />
+                  {active && <i className="fa-solid fa-check mr-1 text-[10px]" aria-hidden="true" />}
                   {dept}
                 </button>
               );
@@ -222,7 +253,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({ onComplete, onSk
             <input
               type="text"
               className="input flex-1 text-xs"
-              placeholder="Outro setor (ex: Logística, Soldagem)..."
+              placeholder="Outro (ex: Logística, GHE-01)..."
               value={newDepartment}
               onChange={(e) => setNewDepartment(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addDepartment())}
@@ -235,11 +266,20 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({ onComplete, onSk
           {departments.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mt-3">
               {departments.map((dept) => (
-                <span key={dept} className="badge badge-primary text-xs flex items-center gap-1.5 pl-2.5 pr-1.5 py-1">
+                <span key={dept} style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 5,
+                  padding: '3px 10px 3px 10px',
+                  borderRadius: 20,
+                  fontSize: 11,
+                  fontWeight: 600,
+                  background: 'var(--color-primary-subtle)',
+                  color: 'var(--color-primary)',
+                  border: '1px solid var(--color-primary-border)',
+                }}>
                   {dept}
                   <button
                     type="button"
-                    className="bg-transparent border-0 p-0 cursor-pointer opacity-75 hover:opacity-100 text-inherit"
+                    style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', opacity: 0.6, color: 'inherit' }}
                     onClick={() => toggleDepartment(dept)}
                     aria-label={`Remover ${dept}`}
                   >
@@ -254,97 +294,86 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({ onComplete, onSk
     ),
 
     review: (
-      <div className="space-y-5">
-        {/* Resumo visual centrado */}
-        <div className="flex flex-col items-center text-center py-2">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+
+        {/* Confirmação compacta no topo */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <div style={{
-            width: 52, height: 52, borderRadius: '50%',
+            width: 44, height: 44, flexShrink: 0,
+            borderRadius: '50%',
             background: 'var(--color-success-bg)',
             border: '1px solid var(--color-success-border)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            marginBottom: 12,
           }}>
-            <i className="fa-solid fa-circle-check" style={{ fontSize: 22, color: 'var(--color-success)' }} aria-hidden="true" />
+            <i className="fa-solid fa-check" style={{ fontSize: 16, color: 'var(--color-success)' }} aria-hidden="true" />
           </div>
-          <p className="font-semibold color-text-primary m-0" style={{ fontSize: 15 }}>
-            {companyName || 'Sua Empresa'}
-          </p>
-          <p className="color-text-muted m-0 mt-1" style={{ fontSize: 12 }}>
-            {[
-              COMPANY_SIZES.find((s) => s.id === size)?.label,
-              sector,
-            ].filter(Boolean).join(' · ') || 'Pronto para começar'}
-          </p>
+          <div>
+            <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)' }}>
+              {companyName || 'Sua Empresa'}
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 2 }}>
+              {[COMPANY_SIZES.find((s) => s.id === size)?.label, sector].filter(Boolean).join(' · ') || 'Configuração básica pronta'}
+            </div>
+          </div>
         </div>
 
-        {/* Linha divisória */}
+        {/* Linha */}
         <div style={{ height: 1, background: 'var(--color-border)' }} />
 
-        {/* Itens do resumo em lista compacta */}
-        <div className="space-y-3">
+        {/* Dois blocos lado a lado */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
           {/* Empresa */}
           <div style={{
-            display: 'flex', alignItems: 'flex-start', gap: 12,
             padding: '12px 14px',
-            borderRadius: 'var(--radius-lg)',
+            borderRadius: 10,
             border: '1px solid var(--color-border)',
             background: 'var(--color-surface)',
           }}>
-            <div style={{
-              width: 32, height: 32, flexShrink: 0,
-              borderRadius: 8,
-              background: 'var(--color-primary-subtle)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-            }}>
-              <i className="fa-solid fa-building" style={{ fontSize: 13, color: 'var(--color-primary)' }} aria-hidden="true" />
+            <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+              <i className="fa-solid fa-building mr-1.5" style={{ color: 'var(--color-primary)' }} aria-hidden="true" />
+              Empresa
             </div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 2 }}>Empresa</div>
-              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)' }}>{companyName || '—'}</div>
-              {(size || sector) && (
-                <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 2 }}>
-                  {[COMPANY_SIZES.find((s) => s.id === size)?.label, sector].filter(Boolean).join(' · ')}
-                </div>
-              )}
+            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: 2 }}>
+              {companyName || '—'}
             </div>
+            {size && (
+              <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
+                {COMPANY_SIZES.find((s) => s.id === size)?.label} · {COMPANY_SIZES.find((s) => s.id === size)?.sub}
+              </div>
+            )}
           </div>
 
           {/* Setores */}
           <div style={{
-            display: 'flex', alignItems: 'flex-start', gap: 12,
             padding: '12px 14px',
-            borderRadius: 'var(--radius-lg)',
+            borderRadius: 10,
             border: '1px solid var(--color-border)',
             background: 'var(--color-surface)',
           }}>
-            <div style={{
-              width: 32, height: 32, flexShrink: 0,
-              borderRadius: 8,
-              background: 'var(--color-primary-subtle)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-            }}>
-              <i className="fa-solid fa-layer-group" style={{ fontSize: 13, color: 'var(--color-primary)' }} aria-hidden="true" />
+            <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>
+              <i className="fa-solid fa-layer-group mr-1.5" style={{ color: 'var(--color-primary)' }} aria-hidden="true" />
+              Setores ({departments.length || 1})
             </div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>
-                Setores / GHEs ({departments.length || 1})
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {departments.length > 0 ? (
-                  departments.map((d) => (
-                    <span key={d} className="badge badge-primary" style={{ fontSize: 11 }}>{d}</span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              {departments.length > 0
+                ? departments.map((d) => (
+                    <span key={d} style={{
+                      fontSize: 11, padding: '2px 8px',
+                      background: 'var(--color-primary-subtle)',
+                      color: 'var(--color-primary)',
+                      borderRadius: 20,
+                      fontWeight: 600,
+                    }}>{d}</span>
                   ))
-                ) : (
-                  <span className="badge badge-neutral" style={{ fontSize: 11 }}>Geral (padrão)</span>
-                )}
-              </div>
+                : <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Geral (padrão)</span>
+              }
             </div>
           </div>
         </div>
 
-        {/* Nota de rodapé */}
-        <p style={{ fontSize: 11, color: 'var(--color-text-muted)', textAlign: 'center', margin: 0 }}>
-          Você pode editar CNPJ, CNAE e responsável técnico depois em <strong style={{ color: 'var(--color-text-secondary)' }}>Empresas</strong>.
+        {/* Nota mínima */}
+        <p style={{ fontSize: 11, color: 'var(--color-text-muted)', margin: 0 }}>
+          Dados completos (CNPJ, CNAE, responsável técnico) podem ser adicionados depois em <strong style={{ color: 'var(--color-text-secondary)' }}>Empresas</strong>.
         </p>
       </div>
     ),

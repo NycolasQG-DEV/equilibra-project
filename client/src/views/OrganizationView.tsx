@@ -283,14 +283,10 @@ export const OrganizationView: React.FC = () => {
             <GuidedEmptyState
               icon="fa-users"
               title="Cadastre os primeiros colaboradores"
-              description="As pessoas cadastradas aqui recebem os convites individuais e compõem o quórum mínimo dos setores."
-              steps={[
-                { label: 'Adicione pelo menos 5 colaboradores para liberar relatórios por setor.' },
-                { label: 'Vincule cada pessoa aos seus respectivos GHEs ou departamentos.' },
-                { label: 'Inicie uma coleta na aba Pesquisas quando a base estiver pronta.' },
-              ]}
+              description="Adicione as pessoas que participarão das escutas. Com 5 ou mais em cada setor, os relatórios são anonimizados automaticamente."
+              hint="Dica: comece pelo setor com maior exposição a risco."
               primaryAction={{
-                label: 'Adicionar Primeiro Colaborador',
+                label: 'Adicionar Colaborador',
                 icon: 'fa-user-plus',
                 onClick: openMemberModal,
               }}
@@ -364,14 +360,10 @@ export const OrganizationView: React.FC = () => {
         <GuidedEmptyState
           icon="fa-layer-group"
           title="Crie seus setores ou GHEs"
-          description="Setores e Grupos Homogêneos de Exposição permitem segmentar resultados mantendo o anonimato."
-          steps={[
-            { label: 'Defina um nome claro (ex: Administrativo, Produção, GHE-01).' },
-            { label: 'Inclua ao menos 5 colaboradores no grupo para garantir sigilo.' },
-            { label: 'Selecione os setores desejados ao abrir uma nova pesquisa.' },
-          ]}
+          description="Setores e Grupos Homogêneos de Exposição segmentam os resultados mantendo o anonimato de cada pessoa."
+          hint="Mínimo de 5 colaboradores por setor para garantir sigilo estatístico."
           primaryAction={{
-            label: 'Criar Primeiro Setor / GHE',
+            label: 'Criar Setor / GHE',
             icon: 'fa-plus',
             onClick: () => setGroupModal(true),
           }}
