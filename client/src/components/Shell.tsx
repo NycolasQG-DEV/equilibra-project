@@ -91,22 +91,29 @@ export const Shell: React.FC<ShellProps> = ({
           </div>
         </div>
 
-        {/* Atalho direto para voltar ao Menu de Empresas */}
-        <div style={{ padding: '8px 12px 4px' }}>
+        {/* Empresa ativa + retorno ao menu de empresas */}
+        <div className="shell-company-wrap">
           <button
             type="button"
-            className="shell-nav-link"
+            className="shell-company-bar"
             onClick={() => onNavigate('empresas')}
-            title="Voltar para o menu de empresas"
-            style={{
-              background: 'rgba(255, 255, 255, 0.04)',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-              fontSize: 12,
-              padding: '7px 10px',
-            }}
+            title={`Trocar empresa (atual: ${currentOrg?.name || 'Empresa'})`}
+            aria-label={`Empresa ativa: ${currentOrg?.name || 'Empresa'}. Clique para trocar de empresa`}
           >
-            <i className="fa-solid fa-arrow-left shell-nav-icon" aria-hidden="true" style={{ fontSize: 11 }} />
-            <span className="shell-nav-label truncate">{currentOrg?.name || 'Empresas'}</span>
+            <span className="shell-company-monogram" aria-hidden="true">
+              {(currentOrg?.name || 'E')
+                .trim()
+                .split(/\s+/)
+                .map((w) => w[0])
+                .slice(0, 2)
+                .join('')
+                .toUpperCase()}
+            </span>
+            <span className="shell-company-meta">
+              <span className="shell-company-kicker">Empresa ativa</span>
+              <span className="shell-company-name">{currentOrg?.name || 'Empresa'}</span>
+            </span>
+            <i className="fa-solid fa-arrow-right-arrow-left shell-company-switch-icon" aria-hidden="true" />
           </button>
         </div>
 

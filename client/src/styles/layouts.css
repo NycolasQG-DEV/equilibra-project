@@ -42,9 +42,89 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 var(--space-5) var(--space-5);
+  padding: 0 var(--space-5) var(--space-4);
   border-bottom: 1px solid var(--sidebar-border);
-  margin-bottom: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+/* Active Company Context Switcher */
+.shell-company-wrap {
+  padding: 0 var(--space-3) var(--space-3);
+  margin-bottom: var(--space-2);
+  border-bottom: 1px solid var(--sidebar-border);
+}
+
+.shell-company-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--sidebar-text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.shell-company-bar:hover {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(165, 180, 252, 0.35);
+}
+
+.shell-company-monogram {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: rgba(99, 102, 241, 0.18);
+  color: #A5B4FC;
+  border: 1px solid rgba(99, 102, 241, 0.32);
+}
+
+.shell-company-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  line-height: 1.2;
+}
+
+.shell-company-kicker {
+  font-size: 9px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--sidebar-text-muted);
+}
+
+.shell-company-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #ffffff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 1px;
+}
+
+.shell-company-switch-icon {
+  font-size: 11px;
+  color: var(--sidebar-text-muted);
+  flex-shrink: 0;
+  transition: color var(--transition-fast);
+}
+
+.shell-company-bar:hover .shell-company-switch-icon {
+  color: #A5B4FC;
 }
 
 .shell-brand-icon-wrap {
@@ -403,8 +483,19 @@
   .shell-brand-info,
   .shell-nav-label,
   .shell-user-details,
-  .shell-user-org-line {
+  .shell-user-org-line,
+  .shell-company-meta,
+  .shell-company-switch-icon {
     display: none;
+  }
+
+  .shell-company-wrap {
+    padding: 0 var(--space-2) var(--space-2);
+  }
+
+  .shell-company-bar {
+    justify-content: center;
+    padding: 6px;
   }
 
   .shell-user-switcher {
