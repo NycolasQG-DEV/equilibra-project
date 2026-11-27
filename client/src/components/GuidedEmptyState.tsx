@@ -29,38 +29,32 @@ export const GuidedEmptyState: React.FC<GuidedEmptyStateProps> = ({
   secondaryAction,
 }) => {
   return (
-    <div className="card p-8 md:p-10 text-center bg-surface border border-border space-y-5">
-      <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-primary-subtle text-primary text-2xl mx-auto">
-        <i className={`fa-solid ${icon}`} aria-hidden="true" />
-      </div>
-
-      <div className="max-w-lg mx-auto space-y-1.5">
-        <h3 className="font-bold text-base color-text-primary m-0">{title}</h3>
-        <p className="text-xs color-text-secondary m-0 leading-relaxed">{description}</p>
+    <div className="guided-empty">
+      <div className="guided-empty-head">
+        <div className="guided-empty-icon" aria-hidden="true">
+          <i className={`fa-solid ${icon}`} />
+        </div>
+        <h3 className="guided-empty-title">{title}</h3>
+        <p className="guided-empty-desc">{description}</p>
       </div>
 
       {steps.length > 0 && (
-        <div className="max-w-2xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left pt-1">
+        <div className="guided-empty-steps">
           {steps.map((step, idx) => (
-            <div
-              key={idx}
-              className="p-3 rounded-xl bg-surface-subtle border border-border flex items-start gap-2.5"
-            >
-              <span className="w-5 h-5 rounded-full bg-primary text-white text-[10px] font-bold flex items-center justify-center flex-shrink-0 mt-0.5">
-                {idx + 1}
-              </span>
-              <span className="text-[11px] color-text-secondary leading-snug">{step.label}</span>
+            <div key={idx} className="guided-empty-step">
+              <span className="guided-empty-num">{String(idx + 1).padStart(2, '0')}</span>
+              <p className="guided-empty-step-text">{step.label}</p>
             </div>
           ))}
         </div>
       )}
 
       {(primaryAction || secondaryAction) && (
-        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+        <div className="guided-empty-actions">
           {primaryAction && (
             <button type="button" className="btn btn-primary btn-sm" onClick={primaryAction.onClick}>
-              {primaryAction.icon && <i className={`fa-solid ${primaryAction.icon} mr-1.5`} aria-hidden="true" />}
-              {primaryAction.label}
+              {primaryAction.icon && <i className={`fa-solid ${primaryAction.icon}`} aria-hidden="true" />}
+              <span>{primaryAction.label}</span>
             </button>
           )}
           {secondaryAction && (
