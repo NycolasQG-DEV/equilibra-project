@@ -4,6 +4,7 @@ interface OrgSummary {
   id: string;
   name: string;
   cnpj?: string;
+  isPrimary?: boolean;
 }
 
 interface ShellProps {
@@ -50,7 +51,8 @@ export const Shell: React.FC<ShellProps> = ({
 
   const navItems = [
     { id: 'hoje', label: 'Hoje', icon: 'fa-house', description: 'Visão Geral & Próximos Passos' },
-    { id: 'organizacao', label: 'Empresas & GHEs', icon: 'fa-building-user', description: 'CNPJs, GHEs e Colaboradores' },
+    { id: 'empresas', label: 'Empresas', icon: 'fa-building', description: 'Carteira de Empresas & CNPJs' },
+    { id: 'organizacao', label: 'Equipe & GHEs', icon: 'fa-users-gear', description: 'Colaboradores e Setores / GHEs' },
     { id: 'pesquisas', label: 'Pesquisas', icon: 'fa-clipboard-list', description: 'Ciclos de Escuta HSE-IT' },
     { id: 'resultados', label: 'Diagnóstico & IA', icon: 'fa-chart-pie', description: 'Relatórios & Hipóteses' },
     { id: 'riscos', label: 'Riscos NR-1', icon: 'fa-shield-halved', description: 'Matriz 5×5, PGR & Evidências AEP' },
@@ -73,6 +75,8 @@ export const Shell: React.FC<ShellProps> = ({
     organizations.find((o) => o.id === activeOrgId) ||
     organizations[0] ||
     (user?.companyName ? { id: 'default', name: user.companyName } : null);
+
+  const canSwitch = organizations.length > 0 && Boolean(onSwitchOrg);
 
   return (
     <div className="shell-layout">
@@ -109,106 +113,91 @@ export const Shell: React.FC<ShellProps> = ({
           })}
         </nav>
 
-        {/* Footer do Sidebar: Empresa Ativa + Usuário integrados */}
+        {/* Footer do Sidebar: Usuário + Empresa Ativa em um único bloco integrado */}
         <div className="shell-sidebar-footer" ref={footerRef}>
-          {organizations.length > 0 && onSwitchOrg && currentOrg && (
-            <>
-              {orgMenuOpen && (
-                <div className="shell-org-popover" role="listbox" aria-label="Selecionar empresa ativa">
-                  <div className="shell-org-popover-header">Empresa ativa</div>
-                  {organizations.map((org) => {
-                    const isSelected = org.id === (activeOrgId || organizations[0]?.id);
-                    return (
-                      <button
-                        key={org.id}
-                        type="button"
-                        role="option"
-                        aria-selected={isSelected}
-                        className={`shell-org-option ${isSelected ? 'active' : ''}`}
-                        onClick={() => {
-                          setOrgMenuOpen(false);
-                          if (!isSelected) onSwitchOrg(org.id);
-                        }}
-                      >
-                        <span className="truncate">
-                          {org.name}
-                          {org.cnpj ? ` · ${org.cnpj.slice(0, 8)}` : ''}
-                        </span>
-                        {isSelected && (
-                          <i className="fa-solid fa-check text-[10px]" style={{ color: '#A5B4FC' }} aria-hidden="true" />
-                        )}
-                      </button>
-                    );
-                  })}
-                  <div className="shell-org-manage">
-                    <button
-                      type="button"
-                      className="shell-org-option"
-                      onClick={() => {
-                        setOrgMenuOpen(false);
-                        onNavigate('organizacao');
-                      }}
-                    >
-                      <span>
-                        <i className="fa-solid fa-plus mr-1.5 text-[10px]" aria-hidden="true" />
-                        Gerenciar empresas
-                      </span>
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <button
-                type="button"
-                className="shell-org-trigger"
-                aria-expanded={orgMenuOpen}
-                aria-haspopup="listbox"
-                onClick={() => setOrgMenuOpen((prev) => !prev)}
-                title={`Empresa ativa: ${currentOrg.name}`}
-              >
-                <span className="shell-org-badge" aria-hidden="true">
-                  <i className="fa-solid fa-building" />
-                </span>
-                <span className="shell-org-meta">
-                  <span className="shell-org-eyebrow">Empresa ativa</span>
-                  <span className="shell-org-name">{currentOrg.name}</span>
-                </span>
-                <i
-                  className={`fa-solid ${orgMenuOpen ? 'fa-chevron-down' : 'fa-chevron-up'} shell-org-chevron`}
-                  aria-hidden="true"
-                />
-              </button>
-
-              <div className="shell-footer-divider" />
-            </>
-          )}
-
-          <div className="shell-user-row">
-            <div className="shell-user-card">
-              <div className="shell-user-avatar" aria-hidden="true">
-                {user?.avatarUrl ? (
-                  <img src={user.avatarUrl} alt={user.name || 'Foto de perfil'} />
-                ) : (
-                  initials
-                )}
-              </div>
-              <div className="shell-user-details">
-                <span className="shell-user-name" title={user?.name}>{user?.name || 'Gestor'}</span>
-                <span className="shell-user-company" title={user?.email || user?.companyName}>
-                  {user?.email || user?.companyName || 'Conta ativa'}
-                </span>
+          {orgMenuOpen && canSwitch && (
+            <div className="shell-org-popover" role="listbox" aria-label="Alternar empresa ativa">
+              <div className="shell-org-popover-header">Alternar empresa</div>
+              {organizations.map((org) => {
+                const isSelected = org.id === (activeOrgId || organizations[0]?.id);
+                return (
+                  <button
+                    key={org.id}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    className={`shell-org-option ${isSelected ? 'active' : ''}`}
+                    onClick={() => {
+                      setOrgMenuOpen(false);
+                      if (!isSelected && onSwitchOrg) onSwitchOrg(org.id);
+                    }}
+                  >
+                    <span className="truncate">
+                      {org.name}
+                      {org.isPrimary ? ' (Principal)' : ''}
+                    </span>
+                    {isSelected && (
+                      <i className="fa-solid fa-check text-[10px]" style={{ color: '#A5B4FC' }} aria-hidden="true" />
+                    )}
+                  </button>
+                );
+              })}
+              <div className="shell-org-manage">
+                <button
+                  type="button"
+                  className="shell-org-option"
+                  onClick={() => {
+                    setOrgMenuOpen(false);
+                    onNavigate('empresas');
+                  }}
+                >
+                  <span>
+                    <i className="fa-solid fa-building mr-1.5 text-[10px]" aria-hidden="true" />
+                    Gerenciar empresas
+                  </span>
+                </button>
               </div>
             </div>
-            <button
-              type="button"
-              className="shell-logout-btn"
-              onClick={onLogout}
-              title="Sair do sistema"
-              aria-label="Sair"
-            >
-              <i className="fa-solid fa-right-from-bracket" aria-hidden="true" />
-            </button>
-          </div>
+          )}
+
+          <button
+            type="button"
+            className="shell-user-switcher"
+            onClick={() => canSwitch && setOrgMenuOpen((prev) => !prev)}
+            aria-expanded={canSwitch ? orgMenuOpen : undefined}
+            aria-haspopup={canSwitch ? 'listbox' : undefined}
+            title={currentOrg ? `${user?.name || 'Gestor'} · ${currentOrg.name}` : user?.name}
+          >
+            <div className="shell-user-avatar" aria-hidden="true">
+              {user?.avatarUrl ? (
+                <img src={user.avatarUrl} alt={user.name || 'Foto de perfil'} />
+              ) : (
+                initials
+              )}
+            </div>
+            <div className="shell-user-details">
+              <span className="shell-user-name">{user?.name || 'Gestor'}</span>
+              <span className="shell-user-org-line">
+                <span>{currentOrg?.name || user?.companyName || 'Empresa'}</span>
+                {canSwitch && (
+                  <i
+                    className={`fa-solid ${orgMenuOpen ? 'fa-chevron-down' : 'fa-chevron-up'} text-[9px] opacity-75 flex-shrink-0`}
+                    aria-hidden="true"
+                  />
+                )}
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className="shell-logout-btn"
+            onClick={onLogout}
+            title="Sair do sistema"
+            aria-label="Sair"
+          >
+            <i className="fa-solid fa-right-from-bracket" aria-hidden="true" />
+          </button>
         </div>
       </aside>
 

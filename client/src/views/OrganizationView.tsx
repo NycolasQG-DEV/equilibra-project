@@ -1,12 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { get, post, put, del } from '../core/api';
+import { get, post, del } from '../core/api';
 import type { Member, Group } from '../../../types';
 
 export const OrganizationView: React.FC = () => {
-  const [tab, setTab] = useState<'people' | 'groups' | 'companies'>('people');
+  const [tab, setTab] = useState<'people' | 'groups'>('people');
   const [members, setMembers] = useState<Member[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
-  const [companies, setCompanies] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -28,18 +27,6 @@ export const OrganizationView: React.FC = () => {
   const [groupSector, setGroupSector] = useState('');
   const [groupSubmitting, setGroupSubmitting] = useState(false);
 
-  // Modal de Empresa Cliente (CNPJ) (2 etapas)
-  const [companyModal, setCompanyModal] = useState(false);
-  const [companyStep, setCompanyStep] = useState<1 | 2>(1);
-  const [compName, setCompName] = useState('');
-  const [compCnpj, setCompCnpj] = useState('');
-  const [compCnae, setCompCnae] = useState('');
-  const [compRiskGrade, setCompRiskGrade] = useState(2);
-  const [rtName, setRtName] = useState('');
-  const [rtRegistry, setRtRegistry] = useState('');
-  const [rtUf, setRtUf] = useState('');
-  const [compSubmitting, setCompSubmitting] = useState(false);
-
   // Busca
   const [search, setSearch] = useState('');
 
@@ -47,10 +34,9 @@ export const OrganizationView: React.FC = () => {
     try {
       setLoading(true);
       setError(null);
-      const [membersRes, groupsRes, orgsRes] = await Promise.allSettled([
+      const [membersRes, groupsRes] = await Promise.allSettled([
         get<Member[]>('/members'),
         get<Group[]>('/groups'),
-        get<any[]>('/organizations'),
       ]);
 
       if (membersRes.status === 'fulfilled' && Array.isArray(membersRes.value)) {
@@ -59,11 +45,8 @@ export const OrganizationView: React.FC = () => {
       if (groupsRes.status === 'fulfilled' && Array.isArray(groupsRes.value)) {
         setGroups(groupsRes.value);
       }
-      if (orgsRes.status === 'fulfilled' && Array.isArray(orgsRes.value)) {
-        setCompanies(orgsRes.value);
-      }
     } catch (err: any) {
-      setError(err?.message || 'Erro ao carregar organização.');
+      setError(err?.message || 'Erro ao carregar equipe e setores.');
     } finally {
       setLoading(false);
     }
@@ -83,12 +66,6 @@ export const OrganizationView: React.FC = () => {
     setMemberStep(1);
     setMemberGroupIds(groups.length > 0 ? [groups[0].id] : []);
     setMemberModal(true);
-  };
-
-  const openCompanyModal = () => {
-    setError(null);
-    setCompanyStep(1);
-    setCompanyModal(true);
   };
 
   const handleCreateMember = async (e: React.FormEvent) => {
@@ -116,7 +93,11 @@ export const OrganizationView: React.FC = () => {
       showSuccess('Colaborador adicionado com sucesso!');
       setMemberModal(false);
       setMemberStep(1);
-      setMemberName(''); setMemberEmail(''); setMemberRole(''); setMemberDept(''); setMemberGroupIds([]);
+      setMemberName('');
+      setMemberEmail('');
+      setMemberRole('');
+      setMemberDept('');
+      setMemberGroupIds([]);
       await loadData();
     } catch (err: any) {
       setError(err?.message || 'Erro ao criar colaborador.');
@@ -160,43 +141,6 @@ export const OrganizationView: React.FC = () => {
     }
   };
 
-  const handleCreateCompany = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!compName.trim()) {
-      setError('Informe o nome ou razão social da empresa.');
-      setCompanyStep(1);
-      return;
-    }
-    if (companyStep === 1) {
-      setError(null);
-      setCompanyStep(2);
-      return;
-    }
-    try {
-      setCompSubmitting(true);
-      setError(null);
-      await post('/organizations', {
-        name: compName.trim(),
-        cnpj: compCnpj.trim() || undefined,
-        cnae: compCnae.trim() || undefined,
-        riskGrade: compRiskGrade,
-        technicalResponsible: rtName.trim()
-          ? { name: rtName.trim(), registry: rtRegistry.trim(), uf: rtUf.trim() }
-          : undefined,
-      });
-      showSuccess('Empresa cliente cadastrada! Troque de empresa no menu inferior da barra lateral.');
-      setCompanyModal(false);
-      setCompanyStep(1);
-      setCompName(''); setCompCnpj(''); setCompCnae(''); setCompRiskGrade(2);
-      setRtName(''); setRtRegistry(''); setRtUf('');
-      await loadData();
-    } catch (err: any) {
-      setError(err?.message || 'Erro ao cadastrar empresa cliente.');
-    } finally {
-      setCompSubmitting(false);
-    }
-  };
-
   const toggleMemberGroup = (gid: string) => {
     setMemberGroupIds((prev) =>
       prev.includes(gid) ? prev.filter((id) => id !== gid) : [...prev, gid]
@@ -219,19 +163,12 @@ export const OrganizationView: React.FC = () => {
       {/* Header */}
       <div className="page-header">
         <div>
-          <h1 className="page-title">Organização & Mapeamento da Força de Trabalho</h1>
+          <h1 className="page-title">Equipe &amp; Setores (GHEs)</h1>
           <p className="page-subtitle">
-            Base de colaboradores e setores para garantir quórum amostral válido nos ciclos de escuta
+            Base de colaboradores e grupos homogêneos da empresa ativa para garantir quórum amostral válido
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={openCompanyModal}
-          >
-            <i className="fa-solid fa-building mr-1" aria-hidden="true" /> Nova Empresa (CNPJ)
-          </button>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -298,7 +235,7 @@ export const OrganizationView: React.FC = () => {
       {/* Toolbar: Tabs & Busca */}
       <div className="toolbar">
         <div className="filter-tabs" role="tablist">
-          {(['people', 'groups', 'companies'] as const).map((t) => (
+          {(['people', 'groups'] as const).map((t) => (
             <button
               key={t}
               type="button"
@@ -308,14 +245,10 @@ export const OrganizationView: React.FC = () => {
               onClick={() => setTab(t)}
             >
               <i
-                className={`fa-solid ${t === 'people' ? 'fa-users' : t === 'groups' ? 'fa-layer-group' : 'fa-building'} mr-1.5`}
+                className={`fa-solid ${t === 'people' ? 'fa-users' : 'fa-layer-group'} mr-1.5`}
                 aria-hidden="true"
               />
-              {t === 'people'
-                ? `Colaboradores (${members.length})`
-                : t === 'groups'
-                  ? `Setores & GHEs (${groups.length})`
-                  : `Empresas Clientes (${companies.length})`}
+              {t === 'people' ? `Colaboradores (${members.length})` : `Setores & GHEs (${groups.length})`}
             </button>
           ))}
         </div>
@@ -324,7 +257,7 @@ export const OrganizationView: React.FC = () => {
           <input
             type="text"
             className="input text-xs w-full pl-8"
-            placeholder={tab === 'people' ? 'Buscar colaborador ou setor...' : 'Buscar setor...'}
+            placeholder={tab === 'people' ? 'Buscar colaborador ou setor...' : 'Buscar setor ou GHE...'}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -334,39 +267,7 @@ export const OrganizationView: React.FC = () => {
       {/* Conteúdo das Tabs */}
       {loading ? (
         <div className="skeleton h-64 rounded-xl" />
-      ) : tab === 'companies' ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {companies.map((c) => (
-            <div key={c.id} className="card p-5 bg-surface border border-border space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h3 className="font-semibold text-sm color-text-primary m-0">{c.name}</h3>
-                  <span className="text-[11px] color-text-muted block">
-                    CNPJ: {c.cnpj || 'Não informado'} {c.cnae ? `• CNAE ${c.cnae}` : ''}
-                  </span>
-                </div>
-                <span className="badge badge-neutral text-[10px]">GR {c.riskGrade || 2}</span>
-              </div>
-              {c.technicalResponsible?.name && (
-                <div className="text-[11px] color-text-secondary bg-surface-subtle p-2 rounded border border-border">
-                  RT: <strong>{c.technicalResponsible.name}</strong> ({c.technicalResponsible.registry || '-'} / {c.technicalResponsible.uf || '-'})
-                </div>
-              )}
-              <button
-                type="button"
-                className="btn btn-secondary btn-xs w-full"
-                onClick={() => {
-                  localStorage.setItem('equilibra_org_id', c.id);
-                  window.location.reload();
-                }}
-              >
-                <i className="fa-solid fa-arrow-right-to-bracket mr-1" aria-hidden="true" /> Abrir Workspace
-              </button>
-            </div>
-          ))}
-        </div>
       ) : tab === 'people' ? (
-        /* Tab: Colaboradores */
         filteredMembers.length === 0 ? (
           <div className="card p-10 text-center bg-surface">
             <i className="fa-solid fa-users text-4xl color-text-muted mb-3" aria-hidden="true" />
@@ -374,13 +275,13 @@ export const OrganizationView: React.FC = () => {
             <p className="text-xs color-text-secondary mb-3">
               {search
                 ? 'Ajuste os termos da busca.'
-                : 'Adicione colaboradores individualmente ou importe uma planilha CSV.'}
+                : 'Adicione colaboradores individualmente para compor os setores e GHEs.'}
             </p>
             {!search && (
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
-                onClick={() => setMemberModal(true)}
+                onClick={openMemberModal}
               >
                 <i className="fa-solid fa-user-plus mr-1" aria-hidden="true" /> Adicionar Primeiro Colaborador
               </button>
@@ -450,45 +351,40 @@ export const OrganizationView: React.FC = () => {
             </div>
           </div>
         )
+      ) : filteredGroups.length === 0 ? (
+        <div className="card p-10 text-center bg-surface">
+          <i className="fa-solid fa-layer-group text-4xl color-text-muted mb-3" aria-hidden="true" />
+          <h3 className="font-semibold text-sm mb-1">Nenhum setor encontrado</h3>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => setGroupModal(true)}>
+            <i className="fa-solid fa-plus mr-1" aria-hidden="true" /> Criar Primeiro Setor
+          </button>
+        </div>
       ) : (
-        /* Tab: Setores / Grupos */
-        filteredGroups.length === 0 ? (
-          <div className="card p-10 text-center bg-surface">
-            <i className="fa-solid fa-layer-group text-4xl color-text-muted mb-3" aria-hidden="true" />
-            <h3 className="font-semibold text-sm mb-1">Nenhum setor encontrado</h3>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => setGroupModal(true)}>
-              <i className="fa-solid fa-plus mr-1" aria-hidden="true" /> Criar Primeiro Setor
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredGroups.map((g) => {
-              const memberCount = g.memberIds?.length || 0;
-              const quorumOk = memberCount >= 5;
-              return (
-                <div key={g.id} className="card p-4 bg-surface border border-border">
-                  <div className="flex items-center justify-between mb-3">
-                    <h3 className="font-bold text-sm text-primary">{g.name}</h3>
-                    <span
-                      className={`badge ${quorumOk ? 'badge-success' : 'badge-warning'} text-[10px]`}
-                    >
-                      {quorumOk ? '✓ Quórum OK' : 'Abaixo do quórum'}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 text-xs color-text-secondary mb-2">
-                    <i className="fa-solid fa-users" aria-hidden="true" />
-                    <span>{memberCount} {memberCount === 1 ? 'colaborador' : 'colaboradores'}</span>
-                  </div>
-                  <p className="text-[11px] color-text-muted">
-                    {quorumOk
-                      ? 'Este setor possui quórum suficiente para garantir a anonimização nas escutas.'
-                      : `Mínimo de 5 necessário. Faltam ${Math.max(0, 5 - memberCount)} colaboradores para garantir o sigilo estatístico.`}
-                  </p>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredGroups.map((g) => {
+            const memberCount = g.memberIds?.length || 0;
+            const quorumOk = memberCount >= 5;
+            return (
+              <div key={g.id} className="card p-4 bg-surface border border-border">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="font-bold text-sm text-primary">{g.name}</h3>
+                  <span className={`badge ${quorumOk ? 'badge-success' : 'badge-warning'} text-[10px]`}>
+                    {quorumOk ? '✓ Quórum OK' : 'Abaixo do quórum'}
+                  </span>
                 </div>
-              );
-            })}
-          </div>
-        )
+                <div className="flex items-center gap-2 text-xs color-text-secondary mb-2">
+                  <i className="fa-solid fa-users" aria-hidden="true" />
+                  <span>{memberCount} {memberCount === 1 ? 'colaborador' : 'colaboradores'}</span>
+                </div>
+                <p className="text-[11px] color-text-muted">
+                  {quorumOk
+                    ? 'Este setor possui quórum suficiente para garantir a anonimização nas escutas.'
+                    : `Mínimo de 5 necessário. Faltam ${Math.max(0, 5 - memberCount)} colaboradores para garantir o sigilo estatístico.`}
+                </p>
+              </div>
+            );
+          })}
+        </div>
       )}
 
       {/* Modal de Novo Colaborador (2 etapas leves) */}
@@ -648,137 +544,6 @@ export const OrganizationView: React.FC = () => {
                 <button type="button" className="btn btn-secondary btn-xs" onClick={() => setGroupModal(false)}>Cancelar</button>
                 <button type="submit" className="btn btn-primary btn-xs" disabled={groupSubmitting}>
                   {groupSubmitting ? 'Criando...' : 'Criar Setor / GHE'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal de Nova Empresa Cliente (2 etapas leves) */}
-      {companyModal && (
-        <div className="dialog-overlay" role="dialog" aria-modal="true">
-          <div className="dialog-box max-w-md">
-            <div className="dialog-header flex items-center justify-between pb-3 border-b border-border">
-              <div>
-                <h2 className="dialog-title text-sm font-bold m-0 text-primary">Cadastrar Empresa Cliente</h2>
-                <span className="text-[11px] color-text-muted">
-                  {companyStep === 1 ? 'Etapa 1 de 2 · Dados da Empresa' : 'Etapa 2 de 2 · CNAE & Responsável Técnico (opcional)'}
-                </span>
-              </div>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCompanyModal(false)}>
-                <i className="fa-solid fa-xmark" aria-hidden="true" />
-              </button>
-            </div>
-            <div className="w-full h-1 bg-surface-subtle">
-              <div
-                className="h-full bg-primary transition-all duration-300"
-                style={{ width: companyStep === 1 ? '50%' : '100%' }}
-              />
-            </div>
-            <form onSubmit={handleCreateCompany} className="dialog-body space-y-4 pt-4">
-              {companyStep === 1 ? (
-                <>
-                  <div>
-                    <label className="label text-xs font-semibold block mb-1.5">Razão Social / Nome *</label>
-                    <input
-                      type="text"
-                      className="input w-full text-sm"
-                      placeholder="Ex: Metalúrgica Beta Ltda"
-                      value={compName}
-                      onChange={(e) => setCompName(e.target.value)}
-                      autoFocus
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="label text-xs font-semibold block mb-1.5">CNPJ (opcional)</label>
-                    <input
-                      type="text"
-                      className="input w-full text-sm"
-                      placeholder="00.000.000/0001-00"
-                      value={compCnpj}
-                      onChange={(e) => setCompCnpj(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <label className="label text-xs font-semibold block mb-1.5">Grau de Risco (NR-4)</label>
-                    <div className="grid grid-cols-4 gap-2">
-                      {[1, 2, 3, 4].map((g) => (
-                        <button
-                          key={g}
-                          type="button"
-                          onClick={() => setCompRiskGrade(g)}
-                          className={`btn btn-xs ${compRiskGrade === g ? 'btn-primary' : 'btn-secondary'}`}
-                        >
-                          Grau {g}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div>
-                    <label className="label text-xs font-semibold block mb-1.5">CNAE Principal (opcional)</label>
-                    <input
-                      type="text"
-                      className="input w-full text-xs"
-                      placeholder="Ex: 2599-3/99"
-                      value={compCnae}
-                      onChange={(e) => setCompCnae(e.target.value)}
-                      autoFocus
-                    />
-                  </div>
-                  <div className="pt-2 border-t border-border space-y-2.5">
-                    <span className="text-[11px] font-semibold color-text-secondary block">
-                      Responsável Técnico (Opcional — para Dossiê PGR)
-                    </span>
-                    <input
-                      type="text"
-                      className="input w-full text-xs"
-                      placeholder="Nome completo do RT"
-                      value={rtName}
-                      onChange={(e) => setRtName(e.target.value)}
-                    />
-                    <div className="grid grid-cols-3 gap-2">
-                      <input
-                        type="text"
-                        className="input w-full text-xs col-span-2"
-                        placeholder="Registro (CREA / CRM / CRP)"
-                        value={rtRegistry}
-                        onChange={(e) => setRtRegistry(e.target.value)}
-                      />
-                      <input
-                        type="text"
-                        className="input w-full text-xs"
-                        placeholder="UF"
-                        maxLength={2}
-                        value={rtUf}
-                        onChange={(e) => setRtUf(e.target.value.toUpperCase())}
-                      />
-                    </div>
-                  </div>
-                </>
-              )}
-              <div className="dialog-footer flex justify-between gap-2 pt-3 border-t border-border">
-                {companyStep === 2 ? (
-                  <button type="button" className="btn btn-secondary btn-xs" onClick={() => setCompanyStep(1)}>
-                    <i className="fa-solid fa-arrow-left mr-1" aria-hidden="true" /> Voltar
-                  </button>
-                ) : (
-                  <button type="button" className="btn btn-secondary btn-xs" onClick={() => setCompanyModal(false)}>
-                    Cancelar
-                  </button>
-                )}
-                <button type="submit" className="btn btn-primary btn-xs" disabled={compSubmitting}>
-                  {companyStep === 1 ? (
-                    <>Continuar <i className="fa-solid fa-arrow-right ml-1" aria-hidden="true" /></>
-                  ) : compSubmitting ? (
-                    'Salvando...'
-                  ) : (
-                    'Cadastrar Empresa'
-                  )}
                 </button>
               </div>
             </form>

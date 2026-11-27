@@ -172,83 +172,54 @@
   letter-spacing: -0.01em;
 }
 
-/* Sidebar Footer (Unified Workspace + User Dock) */
+/* Sidebar Footer (Compact Integrated User + Workspace Dock) */
 .shell-sidebar-footer {
   position: relative;
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  padding: 10px;
+  padding: 9px 10px;
   margin: auto var(--space-3) 0;
   background: var(--sidebar-surface);
   border: 1px solid var(--sidebar-border);
   border-radius: var(--radius-lg);
 }
 
-.shell-org-trigger {
+.shell-user-switcher {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  padding: 7px 9px;
-  border-radius: var(--radius-md);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  background: rgba(255, 255, 255, 0.03);
-  color: var(--sidebar-text-primary);
-  cursor: pointer;
-  text-align: left;
-  transition: all var(--transition-fast);
-}
-
-.shell-org-trigger:hover,
-.shell-org-trigger[aria-expanded="true"] {
-  background: rgba(99, 102, 241, 0.12);
-  border-color: rgba(99, 102, 241, 0.35);
-}
-
-.shell-org-badge {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: var(--radius-sm);
-  background: rgba(99, 102, 241, 0.18);
-  color: #A5B4FC;
-  font-size: 11px;
-  flex-shrink: 0;
-}
-
-.shell-org-meta {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+  gap: 10px;
   flex: 1;
-  line-height: 1.2;
+  min-width: 0;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--transition-fast);
 }
 
-.shell-org-eyebrow {
-  font-size: 9px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--sidebar-text-muted);
+.shell-user-switcher:hover {
+  background: rgba(255, 255, 255, 0.04);
 }
 
-.shell-org-name {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--sidebar-text-primary);
+.shell-user-org-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: #A5B4FC;
+  font-weight: 500;
+  max-width: 100%;
+  margin-top: 1px;
+}
+
+.shell-user-org-line span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.shell-org-chevron {
-  font-size: 10px;
-  color: var(--sidebar-text-muted);
-  flex-shrink: 0;
 }
 
 .shell-org-popover {

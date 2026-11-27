@@ -71,6 +71,12 @@ describe('FASE 11 — Consultoria Multi-Empresa, GHE, COPSOQ-BR e Matriz PGR', (
     assert.equal(syncRes.status, 200);
     assert.equal(syncRes.body.created, 2);
 
+    // Não permite cadastrar nova empresa dentro do perfil de outra empresa cliente
+    const nestedOrgRes = await call(base, '/organizations', 'POST', {
+      name: 'Empresa Aninhada Indevida',
+    }, session, { 'X-Organization-Id': orgId });
+    assert.equal(nestedOrgRes.status, 403);
+
     // Empresa principal não enxerga colaboradores da empresa cliente Beta
     const rootMembers = await call(base, '/members', 'GET', null, session);
     assert.equal(rootMembers.body.length, 0);

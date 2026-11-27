@@ -9,6 +9,7 @@ import { SurveyCreateModal } from './views/SurveyCreateModal';
 import { ResultsView } from './views/ResultsView';
 import { ActionsView } from './views/ActionsView';
 import { OrganizationView } from './views/OrganizationView';
+import { CompaniesView } from './views/CompaniesView';
 import { OnboardingView } from './views/OnboardingView';
 import { EvidenceCollectionView } from './views/EvidenceCollectionView';
 import { RiskAssessmentView } from './views/RiskAssessmentView';
@@ -20,6 +21,7 @@ import type { Survey, Account } from '../../types';
 
 export type Route =
   | 'hoje'
+  | 'empresas'
   | 'pesquisas'
   | 'resultados'
   | 'acoes'
@@ -62,6 +64,7 @@ function parseUrlRoute(): { route: Route; token?: string; targetId?: string } {
   const clean = pathname.replace(/^\/+/, '').split('/')[0].toLowerCase();
   const validRoutes: Route[] = [
     'hoje',
+    'empresas',
     'pesquisas',
     'resultados',
     'acoes',
@@ -341,6 +344,16 @@ const App: React.FC = () => {
 
       case 'acoes':
         return <ActionsView />;
+
+      case 'empresas':
+        return (
+          <CompaniesView
+            activeOrgId={activeOrgId}
+            onSwitchOrg={handleSwitchOrg}
+            onOrganizationsChanged={loadOrganizations}
+            onNavigate={(r) => navigateTo(r)}
+          />
+        );
 
       case 'organizacao':
         return <OrganizationView />;

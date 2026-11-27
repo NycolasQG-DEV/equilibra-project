@@ -32,6 +32,9 @@ router.post('/organizations', protectedRoute, (req, res) => {
   if (req.account.role !== 'owner') {
     return fail(res, 403, 'Somente o proprietário da assinatura pode cadastrar empresas.');
   }
+  if (req.account.organization) {
+    return fail(res, 403, 'Retorne à empresa principal para cadastrar uma nova empresa.');
+  }
   const rootId = req.account.billingAccountId || req.account.id;
   const name = clean(req.body.name, 140);
   const cnpj = clean(req.body.cnpj, 20).replace(/\D/g, '');
