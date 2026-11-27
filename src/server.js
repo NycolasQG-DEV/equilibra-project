@@ -25,6 +25,7 @@ app.use((request, response, next) => {
 });
 const management = require('./routes/managementRoutes');
 const evidence = require('./routes/evidenceRoutes');
+const assistant = require('./routes/assistantRoutes');
 const logger = require('./config/logger');
 const { createRateLimiter } = require('./config/rateLimiter');
 
@@ -36,6 +37,7 @@ app.post('/api/billing/webhook', management.webhook);
 app.use('/api', require('./routes/recoveryRoutes'));
 app.use('/api/management', management.createRouter(api.protectedRoute));
 app.use('/api/evidence', evidence.createRouter(api.protectedRoute));
+app.use('/api/assistant', assistant);
 app.use('/api', api);
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Endpoint não encontrado.' }));
 // Servir a aplicação React (dist/client gerado pelo Vite)

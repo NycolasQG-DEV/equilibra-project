@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/index.css';
 import { Shell } from './components/Shell';
+import { AIPet } from './components/AIPet';
 import { AuthView } from './views/AuthView';
 import { TodayView } from './views/TodayView';
 import { SurveysView } from './views/SurveysView';
@@ -648,6 +649,12 @@ const App: React.FC = () => {
         isOpen={surveyModalOpen}
         onClose={() => setSurveyModalOpen(false)}
         onSuccess={handleSurveyCreated}
+      />
+
+      {/* Equi — Assistente flutuante (apenas dentro do painel, fora de responder) */}
+      <AIPet
+        currentRoute={route}
+        companyName={user?.companyName}
       />
     </>
   );
