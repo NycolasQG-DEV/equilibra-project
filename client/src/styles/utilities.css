@@ -71,6 +71,10 @@
   flex-shrink: 0;
 }
 
+.shrink-0 {
+  flex-shrink: 0;
+}
+
 .min-w-0 {
   min-width: 0;
 }
@@ -175,6 +179,10 @@
   cursor: pointer;
 }
 
+.cursor-help {
+  cursor: help;
+}
+
 .whitespace-nowrap {
   white-space: nowrap;
 }
@@ -201,6 +209,10 @@
 }
 
 @media (min-width: 640px) {
+  .sm\:p-7 {
+    padding: 28px;
+  }
+
   .sm\:flex-row {
     flex-direction: row;
   }
@@ -368,6 +380,10 @@
   margin-top: var(--space-2);
 }
 
+.mt-2\.5 {
+  margin-top: 10px;
+}
+
 .mt-3 {
   margin-top: var(--space-3);
 }
@@ -382,6 +398,10 @@
 
 .mb-1 {
   margin-bottom: var(--space-1);
+}
+
+.mb-0 {
+  margin-bottom: 0;
 }
 
 .mb-1\.5 {
@@ -775,6 +795,10 @@
   height: 64px;
 }
 
+.h-20 {
+  height: 80px;
+}
+
 .h-32 {
   height: 128px;
 }
@@ -793,6 +817,22 @@
 
 .min-h-screen {
   min-height: 100vh;
+}
+
+.min-h-16 {
+  min-height: 64px;
+}
+
+.min-h-20 {
+  min-height: 80px;
+}
+
+.min-h-24 {
+  min-height: 96px;
+}
+
+.resize-y {
+  resize: vertical;
 }
 
 .max-h-\[85vh\] {
