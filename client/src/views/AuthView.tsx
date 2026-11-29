@@ -20,6 +20,8 @@ export const AuthView: React.FC<AuthViewProps> = ({ initialMode = 'login', onBac
   const [error, setError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [loginAccounts, setLoginAccounts] = useState<Array<{ id: string; company: string }>>([]);
+  const [selectedLoginAccount, setSelectedLoginAccount] = useState('');
   const [legalModal, setLegalModal] = useState<{ open: boolean; tab: 'terms' | 'privacy' }>({
     open: false,
     tab: 'terms',
@@ -29,6 +31,8 @@ export const AuthView: React.FC<AuthViewProps> = ({ initialMode = 'login', onBac
     setMode(nextMode);
     setRegisterStep(1);
     setError(null);
+    setLoginAccounts([]);
+    setSelectedLoginAccount('');
   };
 
   const handleNextStep = () => {
@@ -66,13 +70,19 @@ export const AuthView: React.FC<AuthViewProps> = ({ initialMode = 'login', onBac
       const endpoint = mode === 'login' ? '/auth/login' : '/auth/register';
       const payload =
         mode === 'login'
-          ? { email, password }
+          ? { email, password, ...(selectedLoginAccount ? { accountId: selectedLoginAccount } : {}) }
           : { email, password, name, company, acceptedTerms: true };
 
       const account = await post<Account & { token?: string }>(endpoint, payload);
+      setLoginAccounts([]);
       onLogin(account);
     } catch (err: any) {
       setError(err?.message || 'Erro de autenticação. Verifique os dados informados.');
+      const candidates = err?.data?.accounts;
+      if (mode === 'login' && Array.isArray(candidates)) {
+        setLoginAccounts(candidates);
+        setSelectedLoginAccount(candidates[0]?.id || '');
+      }
     } finally {
       setLoading(false);
     }
@@ -176,6 +186,14 @@ export const AuthView: React.FC<AuthViewProps> = ({ initialMode = 'login', onBac
 
             {(mode === 'login' || (mode === 'register' && registerStep === 2)) && (
               <>
+                {mode === 'login' && loginAccounts.length > 0 && (
+                  <label className="block">
+                    <span className="label text-xs font-semibold block mb-1.5">Empresa para acessar</span>
+                    <select className="input w-full text-sm" value={selectedLoginAccount} onChange={(event) => setSelectedLoginAccount(event.target.value)}>
+                      {loginAccounts.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.company}</option>)}
+                    </select>
+                  </label>
+                )}
                 <div>
                   <label className="label text-xs font-semibold block mb-1.5">E-mail corporativo *</label>
                   <input

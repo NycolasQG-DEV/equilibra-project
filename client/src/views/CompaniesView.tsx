@@ -15,6 +15,10 @@ interface Company {
     uf?: string;
   } | null;
   createdAt?: string;
+  workContext?: {
+    sector?: string; mainActivity?: string; employeeRange?: string; workModel?: string;
+    shifts?: string[]; seasonality?: string; recentChanges?: string; preventionPractices?: string[];
+  };
 }
 
 interface CompaniesViewProps {
@@ -45,7 +49,7 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
   // Modal Criar / Editar (2 etapas leves)
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCompany, setEditingCompany] = useState<Company | null>(null);
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [compName, setCompName] = useState('');
   const [compCnpj, setCompCnpj] = useState('');
   const [compCnae, setCompCnae] = useState('');
@@ -53,6 +57,7 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
   const [rtName, setRtName] = useState('');
   const [rtRegistry, setRtRegistry] = useState('');
   const [rtUf, setRtUf] = useState('');
+  const [workContext, setWorkContext] = useState<NonNullable<Company['workContext']>>({ sector: '', mainActivity: '', employeeRange: '', workModel: '', shifts: [], seasonality: '', recentChanges: '', preventionPractices: [] });
   const [submitting, setSubmitting] = useState(false);
 
   const loadCompanies = async () => {
@@ -88,6 +93,7 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
     setRtName('');
     setRtRegistry('');
     setRtUf('');
+    setWorkContext({ sector: '', mainActivity: '', employeeRange: '', workModel: '', shifts: [], seasonality: '', recentChanges: '', preventionPractices: [] });
     setModalOpen(true);
   };
 
@@ -102,6 +108,7 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
     setRtName(company.technicalResponsible?.name || '');
     setRtRegistry(company.technicalResponsible?.registry || '');
     setRtUf(company.technicalResponsible?.uf || '');
+    setWorkContext({ sector: company.workContext?.sector || '', mainActivity: company.workContext?.mainActivity || '', employeeRange: company.workContext?.employeeRange || '', workModel: company.workContext?.workModel || '', shifts: company.workContext?.shifts || [], seasonality: company.workContext?.seasonality || '', recentChanges: company.workContext?.recentChanges || '', preventionPractices: company.workContext?.preventionPractices || [] });
     setModalOpen(true);
   };
 
@@ -117,12 +124,22 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
       setStep(2);
       return;
     }
+    if (step === 2) {
+      if (!workContext.sector || (workContext.mainActivity || '').trim().length < 20 || !workContext.employeeRange) {
+        setError('Informe ramo, faixa de pessoas e atividade principal com pelo menos 20 caracteres.');
+        return;
+      }
+      setError(null);
+      setStep(3);
+      return;
+    }
 
     const payload = {
       name: compName.trim(),
       cnpj: compCnpj.trim() || '',
       cnae: compCnae.trim() || '',
       riskGrade: compRiskGrade,
+      workContext,
       technicalResponsible: rtName.trim()
         ? { name: rtName.trim(), registry: rtRegistry.trim(), uf: rtUf.trim() }
         : null,
@@ -423,7 +440,7 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
                   {editingCompany ? 'Editar Empresa' : 'Cadastrar Nova Empresa'}
                 </h2>
                 <span className="text-[11px] color-text-muted">
-                  {step === 1 ? 'Etapa 1 de 2 · Dados da Empresa' : 'Etapa 2 de 2 · CNAE & Responsável Técnico (opcional)'}
+                  {`Etapa ${step} de 3 · ${step === 1 ? 'Identificação' : step === 2 ? 'Contexto do trabalho' : 'Dados técnicos (opcionais)'}`}
                 </span>
               </div>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setModalOpen(false)}>
@@ -433,7 +450,7 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
             <div className="w-full h-1 bg-surface-subtle">
               <div
                 className="h-full bg-primary transition-all duration-300"
-                style={{ width: step === 1 ? '50%' : '100%' }}
+                style={{ width: `${(step / 3) * 100}%` }}
               />
             </div>
 
@@ -457,7 +474,7 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
                     <input
                       type="text"
                       className="input w-full text-sm"
-                      placeholder="00.000.000/0001-00"
+                      placeholder="00.000.000/0001-00 ou alfanumérico"
                       value={compCnpj}
                       onChange={(e) => setCompCnpj(e.target.value)}
                     />
@@ -478,6 +495,27 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
                     </div>
                   </div>
                 </>
+              ) : step === 2 ? (
+                <div className="space-y-4">
+                  <div>
+                    <label className="label text-xs font-semibold block mb-1.5">Ramo de atuação *</label>
+                    <select className="input w-full text-sm" value={workContext.sector} onChange={(e) => setWorkContext((current) => ({ ...current, sector: e.target.value }))}>
+                      <option value="">Selecione</option>
+                      {['Agricultura', 'Comércio', 'Construção', 'Educação', 'Indústria', 'Logística', 'Saúde', 'Serviços', 'Tecnologia', 'Outro'].map((value) => <option key={value}>{value}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="label text-xs font-semibold block mb-1.5">Atividade principal *</label>
+                    <textarea className="input w-full text-sm min-h-20" maxLength={500} value={workContext.mainActivity} onChange={(e) => setWorkContext((current) => ({ ...current, mainActivity: e.target.value }))} placeholder="O que as equipes produzem ou fazem? (mínimo 20 caracteres)" />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div><label className="label text-xs font-semibold block mb-1.5">Pessoas na empresa *</label><select className="input w-full text-sm" value={workContext.employeeRange} onChange={(e) => setWorkContext((current) => ({ ...current, employeeRange: e.target.value }))}><option value="">Selecione</option>{[['1-19', '1 a 19'], ['20-99', '20 a 99'], ['100-499', '100 a 499'], ['500-999', '500 a 999'], ['1000+', '1.000 ou mais'], ['unknown', 'Não informado']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
+                    <div><label className="label text-xs font-semibold block mb-1.5">Modelo de trabalho</label><select className="input w-full text-sm" value={workContext.workModel} onChange={(e) => setWorkContext((current) => ({ ...current, workModel: e.target.value }))}><option value="">Selecione, se souber</option>{['Presencial', 'Híbrido', 'Remoto', 'Operação externa', 'Misto entre equipes'].map((value) => <option key={value}>{value}</option>)}</select></div>
+                  </div>
+                  <div><span className="label text-xs font-semibold block mb-2">Turnos</span><div className="flex flex-wrap gap-2">{['Comercial', 'Diurno', 'Noturno', 'Revezamento', 'Escala variável'].map((value) => { const selected = (workContext.shifts || []).includes(value); return <button type="button" key={value} className={`btn btn-xs ${selected ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={selected} onClick={() => setWorkContext((current) => ({ ...current, shifts: selected ? (current.shifts || []).filter((item) => item !== value) : [...(current.shifts || []), value] }))}>{value}</button>; })}</div></div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><label><span className="label text-xs font-semibold block mb-1.5">Picos sazonais</span><textarea className="input w-full text-xs min-h-16" maxLength={500} value={workContext.seasonality} onChange={(e) => setWorkContext((current) => ({ ...current, seasonality: e.target.value }))} placeholder="Opcional" /></label><label><span className="label text-xs font-semibold block mb-1.5">Mudanças recentes</span><textarea className="input w-full text-xs min-h-16" maxLength={700} value={workContext.recentChanges} onChange={(e) => setWorkContext((current) => ({ ...current, recentChanges: e.target.value }))} placeholder="Opcional" /></label></div>
+                  <p className="text-[11px] color-text-muted m-0">Contexto orienta a leitura das pesquisas. Não altera perguntas nem identifica respostas individuais.</p>
+                </div>
               ) : (
                 <>
                   <div>
@@ -524,8 +562,8 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
               )}
 
               <div className="dialog-footer flex justify-between gap-2 pt-3 border-t border-border">
-                {step === 2 ? (
-                  <button type="button" className="btn btn-secondary btn-xs" onClick={() => setStep(1)}>
+                {step > 1 ? (
+                  <button type="button" className="btn btn-secondary btn-xs" onClick={() => setStep((current) => (current - 1) as 1 | 2)}>
                     <i className="fa-solid fa-arrow-left mr-1" aria-hidden="true" /> Voltar
                   </button>
                 ) : (
@@ -534,7 +572,7 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
                   </button>
                 )}
                 <button type="submit" className="btn btn-primary btn-xs" disabled={submitting}>
-                  {step === 1 ? (
+                  {step < 3 ? (
                     <>Continuar <i className="fa-solid fa-arrow-right ml-1" aria-hidden="true" /></>
                   ) : submitting ? (
                     'Salvando...'

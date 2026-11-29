@@ -126,6 +126,11 @@ const App: React.FC = () => {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  useEffect(() => {
+    const viewport = document.querySelector<HTMLElement>('.shell-viewport');
+    if (viewport) viewport.scrollTop = 0;
+  }, [route, selectedReportId]);
+
   // ───── 2. Navegador SPA com atualização real de URL ─────
   const navigateTo = useCallback((newRoute: string, targetId?: string) => {
     const r = newRoute.split('/')[0] as Route;
@@ -322,13 +327,14 @@ const App: React.FC = () => {
   // ───── Loading inicial ─────
   if (authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-surface-subtle">
-        <div className="text-center space-y-3">
-          <div className="w-12 h-12 mx-auto rounded-full bg-primary/10 flex items-center justify-center">
-            <i className="fa-solid fa-scale-balanced text-primary text-xl animate-pulse" aria-hidden="true" />
-          </div>
-          <p className="text-xs color-text-muted font-medium">Carregando Equilibra…</p>
+      <div className="app-loading" role="status" aria-live="polite">
+        <div className="app-loading-mark">
+          <span className="app-loading-orbit" aria-hidden="true" />
+          <i className="fa-solid fa-scale-balanced" aria-hidden="true" />
         </div>
+        <strong>Preparando seu espaço</strong>
+        <p>Carregando a Equilibra com segurança</p>
+        <span className="app-loading-track" aria-hidden="true"><span /></span>
       </div>
     );
   }
@@ -351,6 +357,7 @@ const App: React.FC = () => {
   if (needsOnboarding || route === 'onboarding') {
     return (
       <OnboardingView
+        initialCompanyName={user?.companyName || ''}
         onComplete={async () => {
           setNeedsOnboarding(false);
           await loadOrganizations();
@@ -644,7 +651,9 @@ const App: React.FC = () => {
         onNavigate={(r) => navigateTo(r)}
         onLogout={handleLogout}
       >
-        <React.Fragment key={activeOrgId || 'root'}>{renderView()}</React.Fragment>
+        <div className="shell-route-transition" key={`${activeOrgId || 'root'}:${route}:${selectedReportId || ''}`}>
+          {renderView()}
+        </div>
       </Shell>
 
       <SurveyCreateModal

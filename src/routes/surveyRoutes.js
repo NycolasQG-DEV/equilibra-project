@@ -62,6 +62,10 @@ function validateSurveyInput(req, accountId) {
   }
 
   const memberIds = [...new Set(groups.flatMap((g) => g.memberIds))];
+  const rootId = req.account.billingAccountId || accountId;
+  const org = read('organizations').find((item) => item.id === accountId && !item.disabled);
+  const account = read('accounts').find((item) => item.id === rootId);
+  const contextSnapshot = org?.workContext || account?.onboardingContext || null;
   return {
     fields: {
       title,
@@ -72,6 +76,7 @@ function validateSurveyInput(req, accountId) {
       groupIds: groups.map((g) => g.id),
       groupId: groups[0].id,
       memberIds,
+      companyContext: contextSnapshot ? JSON.parse(JSON.stringify(contextSnapshot)) : null,
       startsAt,
       endsAt: new Date(endsAtTime).toISOString(),
     },

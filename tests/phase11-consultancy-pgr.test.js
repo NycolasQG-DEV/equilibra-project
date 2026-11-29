@@ -51,12 +51,70 @@ describe('FASE 11 — Consultoria Multi-Empresa, GHE, COPSOQ-BR e Matriz PGR', (
 
   after(() => server.close());
 
+  it('salva contexto empresarial e grupos em uma única conclusão de cadastro', async () => {
+    const result = await call(base, '/onboarding', 'POST', {
+      companyName: 'Consultoria SST Alpha',
+      context: {
+        sector: 'Serviços',
+        mainActivity: 'Consultoria em segurança e saúde ocupacional para empresas.',
+        employeeRange: '20-99',
+        workModel: 'Presencial',
+        shifts: ['Comercial'],
+        seasonality: 'Fechamento de contratos no fim do ano.',
+        recentChanges: '',
+        preventionPractices: ['CIPA atuante'],
+      },
+      groups: ['Consultoria', 'Campo'],
+    }, session);
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+    const me = await call(base, '/auth/me', 'GET', null, session);
+    assert.equal(me.body.onboardingComplete, true);
+    assert.equal(me.body.onboardingContext.sector, 'Serviços');
+    const orgs = await call(base, '/organizations', 'GET', null, session);
+    assert.equal(orgs.body[0].workContext.mainActivity, 'Consultoria em segurança e saúde ocupacional para empresas.');
+    const groups = await call(base, '/groups', 'GET', null, session);
+    assert.ok(groups.body.some((group) => group.name === 'Consultoria'));
+  });
+
+  it('permite o mesmo login em empresas distintas e pede escolha se a senha coincidir', async () => {
+    const address = `multi-${Date.now()}@consultoria.test`;
+    const first = await call(base, '/auth/register', 'POST', {
+      name: 'Conta A', company: 'Empresa A', email: address, password: 'Senha@Primeira123', acceptedTerms: true,
+    });
+    const second = await call(base, '/auth/register', 'POST', {
+      name: 'Conta B', company: 'Empresa B', email: address, password: 'Senha@Segunda123', acceptedTerms: true,
+    });
+    assert.equal(first.status, 201);
+    assert.equal(second.status, 201);
+    const secondLogin = await call(base, '/auth/login', 'POST', { email: address, password: 'Senha@Segunda123' });
+    assert.equal(secondLogin.status, 200);
+    assert.equal(secondLogin.body.company, 'Empresa B');
+
+    const third = await call(base, '/auth/register', 'POST', {
+      name: 'Conta C', company: 'Empresa C', email: address, password: 'Senha@Segunda123', acceptedTerms: true,
+    });
+    assert.equal(third.status, 201);
+    const ambiguous = await call(base, '/auth/login', 'POST', { email: address, password: 'Senha@Segunda123' });
+    assert.equal(ambiguous.status, 409);
+    assert.equal(ambiguous.body.accounts.length, 2);
+    const chosen = await call(base, '/auth/login', 'POST', { email: address, password: 'Senha@Segunda123', accountId: third.body.id });
+    assert.equal(chosen.status, 200);
+    assert.equal(chosen.body.company, 'Empresa C');
+  });
+
   it('cria empresa cliente, isola dados via X-Organization-Id e sincroniza colaboradores', async () => {
     const orgRes = await call(base, '/organizations', 'POST', {
       name: 'Indústria Cliente Beta Ltda',
-      cnpj: '12.345.678/0001-99',
+      cnpj: '11.222.333/0001-81',
       cnae: '2599-3/99',
       riskGrade: 3,
+      workContext: {
+        sector: 'Indústria',
+        mainActivity: 'Fabricação de peças metálicas para máquinas e equipamentos.',
+        employeeRange: '100-499',
+        workModel: 'Presencial',
+        shifts: ['Diurno', 'Noturno'],
+      },
       technicalResponsible: { name: 'Dr. Marcos Silva', registry: 'CREA-SP 123456', uf: 'SP' },
     }, session);
     assert.equal(orgRes.status, 201, JSON.stringify(orgRes.body));

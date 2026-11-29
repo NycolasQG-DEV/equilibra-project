@@ -30,6 +30,8 @@ export const Shell: React.FC<ShellProps> = ({
 }) => {
   const [orgMenuOpen, setOrgMenuOpen] = useState(false);
   const footerRef = useRef<HTMLDivElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+  const [sidebarExpanded, setSidebarExpanded] = useState(false);
 
   useEffect(() => {
     if (!orgMenuOpen) return;
@@ -77,9 +79,30 @@ export const Shell: React.FC<ShellProps> = ({
   const canSwitch = organizations.length > 0 && Boolean(onSwitchOrg);
 
   return (
-    <div className="shell-layout">
+    <div className={`shell-layout ${sidebarExpanded ? 'sidebar-expanded' : 'sidebar-collapsed'}`}>
       {/* Sidebar Lateral */}
-      <aside className="shell-sidebar" aria-label="Menu principal">
+      <aside
+        ref={sidebarRef}
+        className="shell-sidebar"
+        aria-label="Menu principal"
+        onMouseEnter={() => setSidebarExpanded(true)}
+        onMouseLeave={() => {
+          const activeElement = document.activeElement;
+          setSidebarExpanded(Boolean(
+            sidebarRef.current?.contains(activeElement) && activeElement?.matches(':focus-visible'),
+          ));
+        }}
+        onFocusCapture={(event) => {
+          if ((event.target as HTMLElement).matches(':focus-visible')) setSidebarExpanded(true);
+        }}
+        onBlurCapture={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+            setSidebarExpanded(
+              event.currentTarget.matches(':hover') || Boolean(event.currentTarget.querySelector(':focus-visible')),
+            );
+          }
+        }}
+      >
         {/* Brand */}
         <div className="shell-brand">
           <div className="shell-brand-icon-wrap">

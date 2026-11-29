@@ -54,9 +54,6 @@ router.post('/auth/register', (req, res) => {
   const address = email(req.body.email);
   const password = req.body.password;
   const accounts = read('accounts');
-  if (accounts.some((item) => item.email === address)) {
-    return fail(res, 409, 'E-mail já cadastrado.');
-  }
 
   let invitation;
   let workspace;
@@ -74,13 +71,13 @@ router.post('/auth/register', (req, res) => {
           item.tokenHash === tokenH &&
           !item.usedAt &&
           item.expiresAt > Date.now() &&
-          item.email === address
+          email(item.email) === address
       )
     );
     invitation = workspace?.invitations.find(
       (item) =>
         item.tokenHash === tokenH &&
-        item.email === address &&
+        email(item.email) === address &&
         !item.usedAt &&
         item.expiresAt > Date.now()
     );
@@ -109,6 +106,11 @@ router.post('/auth/register', (req, res) => {
       400,
       'Informe nome, empresa, e-mail válido e senha com 10 a 128 caracteres.'
     );
+  }
+
+  const tenantId = workspace?.id;
+  if (tenantId && accounts.some((item) => email(item.email) === address && (item.organizationId || item.id) === tenantId)) {
+    return fail(res, 409, 'E-mail já cadastrado nesta empresa.');
   }
 
   const account = {
@@ -152,16 +154,23 @@ router.post('/auth/login', (req, res) => {
   if (!checkLoginAllowed(key)) {
     return fail(res, 429, 'Muitas tentativas. Tente novamente em 15 minutos.');
   }
-  const account = read('accounts').find((item) => item.email === address);
-  if (
-    !account ||
-    account.disabled ||
-    typeof req.body.password !== 'string' ||
-    req.body.password.length > 128 ||
-    !validPassword(req.body.password, account.passwordHash)
-  ) {
+  const password = req.body.password;
+  const matches = read('accounts').filter((item) =>
+    email(item.email) === address && !item.disabled && typeof password === 'string' &&
+    password.length <= 128 && validPassword(password, item.passwordHash)
+  );
+  if (!matches.length) {
     recordLoginFailure(key);
     return fail(res, 401, 'E-mail ou senha incorretos.');
+  }
+  const requestedId = clean(req.body.accountId, 80);
+  const account = requestedId ? matches.find((item) => item.id === requestedId) : matches[0];
+  if (!account) return fail(res, 400, 'Seleção de empresa inválida.');
+  if (matches.length > 1 && !requestedId) {
+    return res.status(409).json({
+      error: 'Esta senha acessa mais de uma empresa. Escolha onde deseja entrar.',
+      accounts: matches.map((item) => ({ id: item.id, company: item.company || 'Empresa' })),
+    });
   }
   clearLoginFailures(key);
   const token = createSession(account.id, res);
@@ -182,8 +191,9 @@ router.put('/auth/me', protectedRoute, (req, res) => {
   const address = req.body.email ? email(req.body.email) : req.account.email;
   if (!name || !validEmail(address)) return fail(res, 400, 'Informe seu nome e um e-mail válido.');
   const accounts = read('accounts');
-  if (accounts.some((item) => item.id !== req.account.userId && item.email === address)) {
-    return fail(res, 409, 'E-mail já cadastrado por outra conta.');
+  const tenantId = req.account.billingAccountId || req.account.id;
+  if (accounts.some((item) => item.id !== req.account.userId && email(item.email) === address && (item.organizationId || item.id) === tenantId)) {
+    return fail(res, 409, 'E-mail já cadastrado nesta empresa.');
   }
   const account = accounts.find((item) => item.id === req.account.userId);
   if (!account) return fail(res, 404, 'Conta não encontrada.');

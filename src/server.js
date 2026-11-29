@@ -28,8 +28,10 @@ const evidence = require('./routes/evidenceRoutes');
 const assistant = require('./routes/assistantRoutes');
 const logger = require('./config/logger');
 const { createRateLimiter } = require('./config/rateLimiter');
+const { createStorageCommitMiddleware } = require('./middleware/storageCommit');
 
 app.use(logger.requestLogger);
+app.use('/api', createStorageCommitMiddleware(storage));
 app.use('/api/auth', createRateLimiter({ maxRequests: 30, windowMs: 15 * 60 * 1000 }));
 app.use('/api/respond', createRateLimiter({ maxRequests: 600, windowMs: 15 * 60 * 1000 }));
 app.use('/api/recovery', createRateLimiter({ maxRequests: 15, windowMs: 15 * 60 * 1000 }));
@@ -76,9 +78,7 @@ async function startServer() {
   initializeStorage();
   if (storage.supabase.isEnabled()) {
     const ok = await storage.initSupabaseIfEnabled();
-    if (!ok && process.env.NODE_ENV === 'production') {
-      throw new Error('[FATAL] Falha ao conectar ao Supabase na inicialização em produção.');
-    }
+    if (!ok) throw new Error('[FATAL] Falha ao conectar a todas as tabelas do Supabase. Inicialização cancelada.');
   }
   try { runDataMigration(storage); } catch (e) { console.error('Aviso migração:', e.message); }
 if (require.main === module) {

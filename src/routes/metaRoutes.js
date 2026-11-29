@@ -26,8 +26,8 @@ router.get('/meta', protectedRoute, (req, res) =>
 
 router.put('/meta/account', protectedRoute, (req, res) => {
   const accounts = read('accounts');
-  const org = accounts.find((item) => item.id === req.account.id);
-  if (!org) return fail(res, 404, 'Organização não encontrada.');
+  const org = accounts.find((item) => item.id === req.account.billingAccountId);
+  if (!org) return fail(res, 404, 'Conta da empresa não encontrada.');
 
   if (req.body.companyName || req.body.company) {
     const companyName = clean(req.body.companyName || req.body.company);
@@ -38,10 +38,6 @@ router.put('/meta/account', protectedRoute, (req, res) => {
       user.company = companyName;
       user.updatedAt = new Date().toISOString();
     }
-  }
-
-  if (req.body.onboardingContext && typeof req.body.onboardingContext === 'object') {
-    org.onboardingContext = { ...req.body.onboardingContext };
   }
 
   org.updatedAt = new Date().toISOString();

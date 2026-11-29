@@ -12,6 +12,8 @@
     "client:preview": "vite preview",
     "test": "node --import tsx --test tests/*.test.js",
     "check": "node scripts/check.js",
+    "db:check": "node scripts/check-database.js",
+    "db:migrate": "node scripts/run-migrations.js",
     "e2e": "node scripts/e2e.js",
     "qa": "node scripts/qa-server.js",
     "recover": "node scripts/recovery.js"

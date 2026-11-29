@@ -103,6 +103,8 @@ function currentAccount(req, res = null) {
     role: actor.role || 'owner',
     company: activeOrg ? activeOrg.name : organization.company,
     organization: activeOrg,
+    onboardingContext: organization.onboardingContext || null,
+    onboardingComplete: Boolean(organization.onboardingComplete || organization.onboardingContext?.completedAt),
     avatarUrl: actor.avatarUrl || organization.avatarUrl || null,
   };
 }
@@ -142,6 +144,8 @@ const publicAccount = (account) => ({
   email: account.email,
   role: account.role || 'owner',
   avatarUrl: account.avatarUrl || null,
+  onboardingContext: account.onboardingContext || null,
+  onboardingComplete: Boolean(account.onboardingComplete || account.onboardingContext?.completedAt),
 });
 
 function parseHttpsUrl(value) {

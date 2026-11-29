@@ -110,9 +110,10 @@ test('cadastro, isolamento, ciclos, supressão e convite único', async () => {
     assert.equal(updatedProfile.body.company, 'Empresa Renovada');
     assert.equal(updatedProfile.body.email, 'ana-novo@example.test');
 
-    // Duplicate email conflict check
+    // Same email is valid in another company workspace
     const conflictProfile = await call('/auth/me', 'PUT', { name: 'Ana', company: 'Empresa', email: 'bruna@example.test' }, account.cookie);
-    assert.equal(conflictProfile.status, 409);
+    assert.equal(conflictProfile.status, 200);
+    assert.equal(conflictProfile.body.email, 'bruna@example.test');
 
     // Logout and session invalidation check
     const logoutRes = await call('/auth/logout', 'POST', {}, account.cookie);
