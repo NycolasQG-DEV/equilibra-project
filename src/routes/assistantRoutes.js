@@ -8,7 +8,7 @@ const express = require('express');
 const router = express.Router();
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const MODEL = process.env.AI_MODEL || 'llama-3.3-70b-versatile';
+const MODEL = process.env.AI_MODEL || 'openai/gpt-oss-20b';
 
 const SYSTEM_PROMPT = `Você é Equi, o assistente de inteligência artificial da plataforma Equilibra.
 A Equilibra é um SaaS especializado em gestão de riscos psicossociais conforme a NR-1 (Norma Regulamentadora 1) do Ministério do Trabalho do Brasil.

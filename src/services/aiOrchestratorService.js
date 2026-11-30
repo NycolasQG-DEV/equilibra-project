@@ -206,7 +206,7 @@ async function callLLMEnrichment({ factorLabel, score, groupName, descriptiveInt
       Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
     },
     body: JSON.stringify({
-      model: process.env.AI_MODEL || 'llama-3.3-70b-versatile',
+      model: process.env.AI_MODEL || 'openai/gpt-oss-20b',
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
