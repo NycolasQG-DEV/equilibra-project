@@ -1487,7 +1487,7 @@
   border-radius: 4px;
   background: var(--color-primary);
   will-change: transform;
-  animation-duration: 2.4s;
+  animation-duration: 1.5s;
   animation-iteration-count: infinite;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }

@@ -329,9 +329,7 @@ const App: React.FC = () => {
   if (authLoading) {
     return (
       <div className="app-loading" role="status" aria-live="polite">
-        <div className="app-loading-mark">
-          <LoadingSpinner size="md" />
-        </div>
+        <LoadingSpinner size="md" />
         <strong>Preparando seu espaço</strong>
         <p>Carregando a Equilibra com segurança</p>
       </div>
