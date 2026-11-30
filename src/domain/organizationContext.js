@@ -8,12 +8,12 @@ function normalizeOrganizationContext(input = {}) {
     : [];
   return {
     sector: text(input.sector, 100),
-    mainActivity: text(input.mainActivity, 500),
+    mainActivity: text(input.mainActivity, 2000),
     employeeRange: text(input.employeeRange, 30),
     workModel: text(input.workModel, 100),
     shifts: list(input.shifts, 6),
-    seasonality: text(input.seasonality, 500),
-    recentChanges: text(input.recentChanges, 700),
+    seasonality: text(input.seasonality, 2000),
+    recentChanges: text(input.recentChanges, 2000),
     preventionPractices: list(input.preventionPractices, 8),
   };
 }

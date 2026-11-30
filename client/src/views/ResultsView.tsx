@@ -142,7 +142,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-border">
+      <div className="page-header">
         <div>
           {targetReportId && onNavigateToSurveys && (
             <button
@@ -154,8 +154,8 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
               <i className="fa-solid fa-arrow-left mr-1.5" aria-hidden="true" /> Voltar para Pesquisas
             </button>
           )}
-          <h1 className="text-2xl font-bold text-primary">Resultados</h1>
-          <p className="text-xs color-text-secondary">
+          <h1 className="page-title">Resultados</h1>
+          <p className="page-subtitle">
             Relatórios consolidados por ciclo e setor.
           </p>
         </div>
@@ -250,8 +250,8 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4 pb-3 border-b border-border">
                   <div>
                     <span className="badge badge-primary text-xs mb-1">{selectedReport.cycle}</span>
-                    <h2 className="text-lg font-bold text-primary">{selectedReport.title}</h2>
-                    <p className="text-xs color-text-muted">
+                    <h2 className="section-title">{selectedReport.title}</h2>
+                    <p className="section-desc">
                       Modelo: {selectedReport.model} · Consolidado em: {new Date(selectedReport.closedAt || selectedReport.generatedAt || Date.now()).toLocaleDateString('pt-BR')}
                     </p>
                   </div>
@@ -274,8 +274,8 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
 
               {/* Fatores Avaliados & Escores Médios */}
               <div className="card p-5 bg-surface border border-border">
-                <h3 className="text-sm font-bold text-primary mb-3 flex items-center gap-2">
-                  <i className="fa-solid fa-chart-column" aria-hidden="true" />
+                <h3 className="section-title mb-3 flex items-center gap-2">
+                  <i className="fa-solid fa-chart-column text-primary" aria-hidden="true" />
                   Escores por Fator Psicossocial
                 </h3>
                 <p className="text-xs color-text-secondary mb-4">
@@ -318,8 +318,8 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
 
               {/* Camada 3 & 4: Hipóteses para Investigação Técnica & Propostas */}
               <div className="card p-5 bg-surface border border-border">
-                <h3 className="text-sm font-bold text-primary mb-2 flex items-center gap-2">
-                  <i className="fa-solid fa-lightbulb" aria-hidden="true" />
+                <h3 className="section-title mb-2 flex items-center gap-2">
+                  <i className="fa-solid fa-lightbulb text-primary" aria-hidden="true" />
                   Camada 3 & 4: Hipóteses para Investigação & Propostas Preventivas
                 </h3>
                 <p className="text-xs color-text-secondary mb-4">

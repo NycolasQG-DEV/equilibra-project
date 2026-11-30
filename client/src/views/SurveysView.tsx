@@ -464,7 +464,7 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
             Crie coletas e acompanhe as respostas da equipe.
           </p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={onCreateNew}>
+        <button type="button" data-tour="new-survey" className="btn btn-primary" onClick={onCreateNew}>
           <i className="fa-solid fa-plus mr-1" aria-hidden="true" />
           <span>Nova Pesquisa</span>
         </button>

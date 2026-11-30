@@ -198,7 +198,7 @@
   font-weight: 500;
   text-align: left;
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
   white-space: nowrap;
   overflow: hidden;
   position: relative;
@@ -326,6 +326,13 @@
   gap: 2px;
   max-height: 240px;
   overflow-y: auto;
+  animation: popover-slide-up 200ms var(--ease-out) both;
+  transform-origin: bottom center;
+}
+
+@keyframes popover-slide-up {
+  from { opacity: 0; transform: translateY(8px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0)   scale(1); }
 }
 
 .shell-org-popover-header {
@@ -352,7 +359,7 @@
   font-weight: 500;
   text-align: left;
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
 }
 
 .shell-org-option:hover {
@@ -457,7 +464,7 @@
   background: transparent;
   color: var(--sidebar-text-muted);
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
   flex-shrink: 0;
 }
 
@@ -480,16 +487,17 @@
   flex: 1;
   overflow-y: auto;
   scrollbar-gutter: stable;
+  scroll-behavior: smooth;
   padding: 0;
 }
 
 .shell-route-transition {
-  animation: shell-route-enter 190ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: shell-route-enter 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes shell-route-enter {
-  from { opacity: 0; transform: translateY(9px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 
 .app-loading {
@@ -575,25 +583,8 @@
     justify-self: start;
     overflow-x: hidden;
     box-shadow: 0 0 0 rgba(9, 10, 15, 0);
-    transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 260ms ease;
-  }
-
-  .shell-brand,
-  .shell-company-wrap,
-  .shell-nav,
-  .shell-sidebar-footer {
-    transition: padding 220ms ease, margin 220ms ease, gap 220ms ease;
-  }
-
-  .shell-sidebar-footer {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
-  }
-
-  .shell-layout.sidebar-expanded .shell-logout-btn {
-    align-self: flex-end;
-    margin-right: 4px;
+    will-change: width;
+    transition: width 380ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 380ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .shell-layout.sidebar-expanded .shell-sidebar {
@@ -601,8 +592,47 @@
     box-shadow: 12px 0 30px rgba(15, 23, 42, 0.12);
   }
 
+  .shell-brand {
+    padding: 0 17px var(--space-4);
+    overflow: hidden;
+  }
+
+  .shell-company-wrap {
+    padding: 0 12px var(--space-3);
+  }
+
   .shell-company-bar {
-    transition: background var(--transition-fast), border-color var(--transition-fast), gap 220ms ease, padding 220ms ease;
+    padding: 8px 9px;
+    overflow: hidden;
+  }
+
+  .shell-nav {
+    padding: 0 12px;
+  }
+
+  .shell-nav-link {
+    padding: 10px 13px;
+  }
+
+  .shell-sidebar-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 8px;
+    margin: 0 10px;
+    overflow: hidden;
+  }
+
+  .shell-user-switcher {
+    flex: 0 0 auto;
+    gap: 10px;
+    overflow: hidden;
+  }
+
+  .shell-logout-btn {
+    width: 34px;
+    height: 34px;
+    align-self: flex-start;
   }
 
   .shell-brand-info,
@@ -610,99 +640,30 @@
   .shell-company-switch-icon,
   .shell-nav-label,
   .shell-user-details {
-    max-width: 0;
+    white-space: nowrap;
+    flex-shrink: 0;
     opacity: 0;
-    overflow: hidden;
-    visibility: hidden;
-    transform: translateX(-5px);
-    transition: max-width 220ms ease, opacity 140ms ease, transform 220ms ease, visibility 0s linear 220ms;
+    transform: translateX(-12px);
+    pointer-events: none;
+    transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1), transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .shell-brand-info,
-  .shell-company-meta,
-  .shell-nav-label,
-  .shell-user-details {
-    flex-shrink: 1;
-  }
-
-  .shell-brand-info { white-space: nowrap; transition-delay: 0s, 0s, 0s, 220ms; }
-  .shell-company-meta { flex: 0 1 auto; }
-  .shell-nav-label { flex: 0 1 auto; }
-  .shell-user-details { flex: 0 1 auto; }
+  .shell-company-meta { flex: 1 0 auto; }
+  .shell-nav-label { flex: 1 0 auto; }
+  .shell-user-details { flex: 1 0 auto; }
 
   .shell-layout.sidebar-expanded .shell-brand-info,
   .shell-layout.sidebar-expanded .shell-company-meta,
+  .shell-layout.sidebar-expanded .shell-company-switch-icon,
   .shell-layout.sidebar-expanded .shell-nav-label,
   .shell-layout.sidebar-expanded .shell-user-details {
-    max-width: 180px;
     opacity: 1;
-    visibility: visible;
     transform: translateX(0);
-    transition-delay: 0s;
-  }
-
-  .shell-layout.sidebar-expanded .shell-company-switch-icon {
-    max-width: 16px;
-    opacity: 1;
-    visibility: visible;
-    transform: translateX(0);
-    transition-delay: 0s;
-  }
-
-  .shell-layout.sidebar-collapsed .shell-brand {
-    justify-content: center;
-    gap: 0;
-    padding-bottom: var(--space-4);
-    padding-left: 0;
-    padding-right: 0;
-  }
-
-  .shell-layout.sidebar-collapsed .shell-company-wrap {
-    padding-right: var(--space-2);
-    padding-left: var(--space-2);
-  }
-
-  .shell-layout.sidebar-collapsed .shell-company-bar {
-    justify-content: center;
-    gap: 0;
-    padding-right: 6px;
-    padding-left: 6px;
-  }
-
-  .shell-layout.sidebar-collapsed .shell-nav {
-    align-items: center;
-    padding-right: var(--space-2);
-    padding-left: var(--space-2);
-  }
-
-  .shell-layout.sidebar-collapsed .shell-nav-link {
-    justify-content: center;
-    gap: 0;
-    padding-right: 8px;
-    padding-left: 8px;
+    pointer-events: auto;
   }
 
   .shell-layout.sidebar-collapsed .shell-nav-link:hover {
     transform: translateX(1px);
-  }
-
-  .shell-layout.sidebar-collapsed .shell-sidebar-footer {
-    align-items: center;
-    gap: 4px;
-    padding: var(--space-2);
-    margin-right: var(--space-2);
-    margin-left: var(--space-2);
-  }
-
-  .shell-layout.sidebar-collapsed .shell-user-switcher {
-    flex: 0 0 auto;
-    justify-content: center;
-    gap: 0;
-  }
-
-  .shell-layout.sidebar-collapsed .shell-logout-btn {
-    width: 34px;
-    height: 34px;
   }
 }
 

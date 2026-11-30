@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { get, post, del } from '../core/api';
 import { GuidedEmptyState } from '../components/GuidedEmptyState';
+import { ImportMembersModal } from './ImportMembersModal';
 import type { Member, Group } from '../../../types';
 
 export const OrganizationView: React.FC = () => {
@@ -23,6 +24,7 @@ export const OrganizationView: React.FC = () => {
 
   // Modal de Grupo / GHE
   const [groupModal, setGroupModal] = useState(false);
+  const [importModal, setImportModal] = useState(false);
   const [groupName, setGroupName] = useState('');
   const [groupGheCode, setGroupGheCode] = useState('');
   const [groupSector, setGroupSector] = useState('');
@@ -179,13 +181,23 @@ export const OrganizationView: React.FC = () => {
               <i className="fa-solid fa-plus mr-1" aria-hidden="true" /> Novo Setor / GHE
             </button>
           ) : (
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={openMemberModal}
-            >
-              <i className="fa-solid fa-user-plus mr-1" aria-hidden="true" /> Adicionar Colaborador
-            </button>
+            <>
+              <button
+                type="button"
+                data-tour="import-sheet"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setImportModal(true)}
+              >
+                <i className="fa-solid fa-file-excel mr-1" aria-hidden="true" /> Importar Planilha
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={openMemberModal}
+              >
+                <i className="fa-solid fa-user-plus mr-1" aria-hidden="true" /> Adicionar Colaborador
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -289,6 +301,10 @@ export const OrganizationView: React.FC = () => {
                 label: 'Adicionar Colaborador',
                 icon: 'fa-user-plus',
                 onClick: openMemberModal,
+              }}
+              secondaryAction={{
+                label: 'Importar Planilha (.xlsx / .csv)',
+                onClick: () => setImportModal(true),
               }}
             />
           )
@@ -559,6 +575,21 @@ export const OrganizationView: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ImportMembersModal
+        open={importModal}
+        onClose={() => setImportModal(false)}
+        onImported={({ imported, groupsCreated }) => {
+          setImportModal(false);
+          setError(null);
+          setSuccess(
+            `${imported} colaborador(es) importado(s) com sucesso${
+              groupsCreated ? ` e ${groupsCreated} setor(es) criado(s)` : ''
+            }.`
+          );
+          void loadData();
+        }}
+      />
     </div>
   );
 };

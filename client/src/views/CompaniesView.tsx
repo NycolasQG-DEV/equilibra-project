@@ -218,13 +218,13 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
       <main style={{ flex: 1, width: '100%', maxWidth: 960, margin: '0 auto', padding: '52px 24px 72px' }}>
         <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 32 }}>
           <div>
-            <p style={{ fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-primary)', margin: '0 0 6px' }}>
+            <p className="eyebrow">
               Ambientes de Trabalho
             </p>
-            <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 28, fontWeight: 700, color: 'var(--color-text-primary)', letterSpacing: '-0.025em', margin: 0 }}>
+            <h1 className="page-title">
               Selecione uma empresa
             </h1>
-            <p style={{ fontSize: 15, color: 'var(--color-text-secondary)', margin: '6px 0 0' }}>
+            <p className="page-subtitle">
               Acesse o painel NR-1 de uma organização ou cadastre um novo CNPJ.
             </p>
           </div>
@@ -506,14 +506,14 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
                   </div>
                   <div>
                     <label className="label text-xs font-semibold block mb-1.5">Atividade principal *</label>
-                    <textarea className="input w-full text-sm min-h-20" maxLength={500} value={workContext.mainActivity} onChange={(e) => setWorkContext((current) => ({ ...current, mainActivity: e.target.value }))} placeholder="O que as equipes produzem ou fazem? (mínimo 20 caracteres)" />
+                    <textarea className="input w-full text-sm min-h-20" maxLength={2000} value={workContext.mainActivity} onChange={(e) => setWorkContext((current) => ({ ...current, mainActivity: e.target.value }))} placeholder="O que as equipes produzem ou fazem? (mínimo 20 caracteres)" />
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div><label className="label text-xs font-semibold block mb-1.5">Pessoas na empresa *</label><select className="input w-full text-sm" value={workContext.employeeRange} onChange={(e) => setWorkContext((current) => ({ ...current, employeeRange: e.target.value }))}><option value="">Selecione</option>{[['1-19', '1 a 19'], ['20-99', '20 a 99'], ['100-499', '100 a 499'], ['500-999', '500 a 999'], ['1000+', '1.000 ou mais'], ['unknown', 'Não informado']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
                     <div><label className="label text-xs font-semibold block mb-1.5">Modelo de trabalho</label><select className="input w-full text-sm" value={workContext.workModel} onChange={(e) => setWorkContext((current) => ({ ...current, workModel: e.target.value }))}><option value="">Selecione, se souber</option>{['Presencial', 'Híbrido', 'Remoto', 'Operação externa', 'Misto entre equipes'].map((value) => <option key={value}>{value}</option>)}</select></div>
                   </div>
                   <div><span className="label text-xs font-semibold block mb-2">Turnos</span><div className="flex flex-wrap gap-2">{['Comercial', 'Diurno', 'Noturno', 'Revezamento', 'Escala variável'].map((value) => { const selected = (workContext.shifts || []).includes(value); return <button type="button" key={value} className={`btn btn-xs ${selected ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={selected} onClick={() => setWorkContext((current) => ({ ...current, shifts: selected ? (current.shifts || []).filter((item) => item !== value) : [...(current.shifts || []), value] }))}>{value}</button>; })}</div></div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><label><span className="label text-xs font-semibold block mb-1.5">Picos sazonais</span><textarea className="input w-full text-xs min-h-16" maxLength={500} value={workContext.seasonality} onChange={(e) => setWorkContext((current) => ({ ...current, seasonality: e.target.value }))} placeholder="Opcional" /></label><label><span className="label text-xs font-semibold block mb-1.5">Mudanças recentes</span><textarea className="input w-full text-xs min-h-16" maxLength={700} value={workContext.recentChanges} onChange={(e) => setWorkContext((current) => ({ ...current, recentChanges: e.target.value }))} placeholder="Opcional" /></label></div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><label><span className="label text-xs font-semibold block mb-1.5">Picos sazonais</span><textarea className="input w-full text-xs min-h-16" maxLength={2000} value={workContext.seasonality} onChange={(e) => setWorkContext((current) => ({ ...current, seasonality: e.target.value }))} placeholder="Opcional" /></label><label><span className="label text-xs font-semibold block mb-1.5">Mudanças recentes</span><textarea className="input w-full text-xs min-h-16" maxLength={2000} value={workContext.recentChanges} onChange={(e) => setWorkContext((current) => ({ ...current, recentChanges: e.target.value }))} placeholder="Opcional" /></label></div>
                   <p className="text-[11px] color-text-muted m-0">Contexto orienta a leitura das pesquisas. Não altera perguntas nem identifica respostas individuais.</p>
                 </div>
               ) : (

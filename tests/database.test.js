@@ -85,11 +85,11 @@ describe('integridade do contexto empresarial', () => {
   it('normaliza contexto para tamanho e listas controlados', () => {
     const context = normalizeOrganizationContext({
       sector: ' Indústria ', mainActivity: ' Fabricação ', employeeRange: '20-99',
-      shifts: ['Noturno', 'Noturno', '  '], recentChanges: 'x'.repeat(900),
+      shifts: ['Noturno', 'Noturno', '  '], recentChanges: 'x'.repeat(2500),
     });
     assert.equal(context.sector, 'Indústria');
     assert.deepEqual(context.shifts, ['Noturno']);
-    assert.equal(context.recentChanges.length, 700);
+    assert.equal(context.recentChanges.length, 2000);
   });
 });
 

@@ -16,49 +16,84 @@ interface Message {
 interface TourStep {
   title: string;
   text: string;
+  route?: string;
   targetSelector?: string; // CSS selector do elemento a destacar
-  position?: 'center' | 'left' | 'right';
+  fallbackSelector?: string; // Fallback (ex: item da sidebar)
+  position?: 'center' | 'left' | 'right' | 'bottom';
 }
 
 interface AIPetProps {
   currentRoute: string;
   companyName?: string;
+  onNavigate?: (route: string) => void;
 }
 
-// ── Tour steps ─────────────────────────────────────────────────────────────
+// ── Tour steps (baseado na rotina padrão NR-1) ─────────────────────────────
 const TOUR_STEPS: TourStep[] = [
   {
     title: 'Olá! Eu sou o Equi 👋',
-    text: 'Seu assistente de NR-1 e gestão de riscos psicossociais. Vou te guiar pelos primeiros passos da Equilibra!',
+    text: 'Vou te guiar pela rotina padrão da Equilibra — do cadastro da equipe até o plano de ação 5W2H. Você pode pular a qualquer momento.',
+    route: 'hoje',
     position: 'center',
   },
   {
-    title: 'Equipe',
-    text: 'Comece cadastrando seus colaboradores e organizando-os em Setores ou GHEs. Isso é obrigatório antes de criar pesquisas.',
-    targetSelector: '[data-nav="organizacao"]',
+    title: 'Empresa Ativa & Contexto',
+    text: 'Aqui você alterna rapidamente entre CNPJs ou acessa o cadastro e contexto organizacional da empresa.',
+    route: 'hoje',
+    targetSelector: '[data-tour="company-switch"]',
+    fallbackSelector: '[data-nav="hoje"]',
     position: 'right',
+  },
+  {
+    title: 'Painel Hoje (Visão Geral)',
+    text: 'Acompanhe os KPIs diários, quórum de privacidade (mín. 5 respostas/setor), coletas ativas e planos recomendados.',
+    route: 'hoje',
+    targetSelector: '[data-nav="hoje"]',
+    position: 'right',
+  },
+  {
+    title: 'Equipe, Setores & Planilha',
+    text: 'Cadastre setores/GHEs e importe colaboradores em massa via planilha .xlsx ou .csv com validação automática.',
+    route: 'organizacao',
+    targetSelector: '[data-tour="import-sheet"]',
+    fallbackSelector: '[data-nav="organizacao"]',
+    position: 'bottom',
   },
   {
     title: 'Pesquisas HSE-IT',
-    text: 'Aqui você cria e dispara pesquisas anônimas para medir o clima psicossocial da sua equipe. Cada colaborador recebe um link individual.',
-    targetSelector: '[data-nav="pesquisas"]',
-    position: 'right',
+    text: 'Crie ciclos de escuta anônima, copie o link público ou exporte convites individuais em CSV para sua equipe.',
+    route: 'pesquisas',
+    targetSelector: '[data-tour="new-survey"]',
+    fallbackSelector: '[data-nav="pesquisas"]',
+    position: 'bottom',
   },
   {
-    title: 'Resultados & Diagnóstico',
-    text: 'Veja o diagnóstico por setor, dimensão do HSE-IT e nível de risco. Mínimo de 5 respostas por setor para garantir o anonimato (LGPD).',
+    title: 'Resultados & Dossiê NR-1',
+    text: 'Ao encerrar um ciclo, veja o semáforo por dimensão, hipóteses técnicas e exporte o Dossiê PDF ou Planilha Excel.',
+    route: 'resultados',
     targetSelector: '[data-nav="resultados"]',
     position: 'right',
   },
   {
-    title: 'Plano de Ação 5W2H',
-    text: 'Transforme riscos em ações corretivas com responsável, prazo e verificação de eficácia. Tudo conforme a NR-1.',
-    targetSelector: '[data-nav="acoes"]',
-    position: 'right',
+    title: 'Matriz 5×5 & Evidências AEP',
+    text: 'Classifique achados psicossociais (Severidade × Probabilidade) e registre evidências de campo e entrevistas.',
+    route: 'riscos',
+    targetSelector: '[data-tour="risk-tabs"]',
+    fallbackSelector: '[data-nav="riscos"]',
+    position: 'bottom',
   },
   {
-    title: 'Pronto para começar! 🚀',
-    text: 'Pode me chamar a qualquer momento clicando no meu ícone no canto da tela. Estou aqui para ajudar com NR-1, HSE-IT, planos de ação e muito mais!',
+    title: 'Plano de Ação 5W2H em Etapas',
+    text: 'Crie ações preventivas passo a passo (O quê, Por quê, Onde, Quem, Quando, Como) e afira a eficácia conforme a NR-1.',
+    route: 'acoes',
+    targetSelector: '[data-tour="new-action"]',
+    fallbackSelector: '[data-nav="acoes"]',
+    position: 'bottom',
+  },
+  {
+    title: 'Tudo pronto para começar! 🚀',
+    text: 'Estou sempre por aqui no canto da tela para tirar dúvidas sobre NR-1, HSE-IT ou para refazer este tour quando quiser.',
+    route: 'hoje',
     position: 'center',
   },
 ];
@@ -67,7 +102,7 @@ const TOUR_KEY = 'equilibra_tour_done';
 const CHAT_OPEN_KEY = 'equilibra_chat_ever_opened';
 
 // ── Componente principal ───────────────────────────────────────────────────
-export const AIPet: React.FC<AIPetProps> = ({ currentRoute, companyName }) => {
+export const AIPet: React.FC<AIPetProps> = ({ currentRoute, companyName, onNavigate }) => {
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputValue, setInputValue] = useState('');

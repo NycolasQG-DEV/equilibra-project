@@ -118,6 +118,7 @@ export const Shell: React.FC<ShellProps> = ({
         <div className="shell-company-wrap">
           <button
             type="button"
+            data-tour="company-switch"
             className="shell-company-bar"
             onClick={() => onNavigate('empresas')}
             title={`Trocar empresa (atual: ${currentOrg?.name || 'Empresa'})`}
@@ -148,6 +149,7 @@ export const Shell: React.FC<ShellProps> = ({
               <button
                 key={item.id}
                 type="button"
+                data-nav={item.id}
                 className={`shell-nav-link ${isActive ? 'active' : ''}`}
                 onClick={() => onNavigate(item.id)}
                 title={item.description}

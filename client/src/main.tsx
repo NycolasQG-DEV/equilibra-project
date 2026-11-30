@@ -128,7 +128,7 @@ const App: React.FC = () => {
 
   useEffect(() => {
     const viewport = document.querySelector<HTMLElement>('.shell-viewport');
-    if (viewport) viewport.scrollTop = 0;
+    if (viewport) viewport.scrollTo({ top: 0, behavior: 'smooth' });
   }, [route, selectedReportId]);
 
   // ───── 2. Navegador SPA com atualização real de URL ─────
@@ -666,6 +666,7 @@ const App: React.FC = () => {
       <AIPet
         currentRoute={route}
         companyName={user?.companyName}
+        onNavigate={(r) => navigateTo(r)}
       />
     </>
   );

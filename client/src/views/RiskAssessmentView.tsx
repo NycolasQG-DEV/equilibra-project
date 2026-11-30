@@ -286,7 +286,7 @@ export const RiskAssessmentView: React.FC = () => {
   return (
     <div className="page-container">
 
-      <div className="filter-tabs mb-4" role="tablist">
+      <div className="filter-tabs mb-4" role="tablist" data-tour="risk-tabs">
         <button type="button" className="filter-tab active" onClick={() => setRiskTab('matrix')}>
           <i className="fa-solid fa-shield-halved mr-1.5" aria-hidden="true" /> Matriz 5×5 &amp; Achados
         </button>

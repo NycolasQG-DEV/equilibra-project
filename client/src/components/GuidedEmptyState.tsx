@@ -25,45 +25,99 @@ export const GuidedEmptyState: React.FC<GuidedEmptyStateProps> = ({
   secondaryAction,
 }) => {
   return (
-    <div style={{
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: '48px 24px',
-      textAlign: 'center',
-      gap: 0,
-    }}>
-      {/* Ícone simples, sem círculo exagerado */}
-      <i
-        className={`fa-solid ${icon}`}
+    <div
+      className="animate-fade-up"
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: '100%',
+        minHeight: 340,
+        padding: '64px 32px',
+        textAlign: 'center',
+        backgroundColor: 'var(--color-surface)',
+        border: '1px dashed var(--color-border-strong)',
+        borderRadius: 'var(--radius-xl)',
+        boxShadow: 'var(--shadow-xs)',
+      }}
+    >
+      <div
         aria-hidden="true"
-        style={{ fontSize: 28, color: 'var(--color-text-muted)', marginBottom: 16 }}
-      />
+        style={{
+          width: 56,
+          height: 56,
+          borderRadius: 'var(--radius-xl)',
+          backgroundColor: 'var(--color-primary-subtle)',
+          color: 'var(--color-primary)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: 22,
+          marginBottom: 20,
+        }}
+      >
+        <i className={`fa-solid ${icon}`} />
+      </div>
 
-      <h3 style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text-primary)', margin: '0 0 6px' }}>
+      <h3
+        style={{
+          fontFamily: 'var(--font-display)',
+          fontSize: 18,
+          fontWeight: 700,
+          color: 'var(--color-text-primary)',
+          letterSpacing: '-0.015em',
+          margin: '0 0 8px',
+        }}
+      >
         {title}
       </h3>
-      <p style={{ fontSize: 13, color: 'var(--color-text-secondary)', margin: 0, maxWidth: 340 }}>
+      <p
+        style={{
+          fontSize: 14,
+          lineHeight: 1.6,
+          color: 'var(--color-text-secondary)',
+          margin: 0,
+          maxWidth: 460,
+        }}
+      >
         {description}
       </p>
 
       {hint && (
-        <p style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 8, maxWidth: 300 }}>
+        <p
+          style={{
+            fontSize: 13,
+            lineHeight: 1.5,
+            color: 'var(--color-text-muted)',
+            margin: '10px 0 0',
+            maxWidth: 420,
+          }}
+        >
           {hint}
         </p>
       )}
 
       {(primaryAction || secondaryAction) && (
-        <div style={{ display: 'flex', gap: 8, marginTop: 24, alignItems: 'center' }}>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 12,
+            marginTop: 28,
+            width: '100%',
+          }}
+        >
           {primaryAction && (
-            <button type="button" className="btn btn-primary btn-sm" onClick={primaryAction.onClick}>
-              {primaryAction.icon && <i className={`fa-solid ${primaryAction.icon} mr-1.5`} aria-hidden="true" />}
-              {primaryAction.label}
+            <button type="button" className="btn btn-primary" onClick={primaryAction.onClick}>
+              {primaryAction.icon && <i className={`fa-solid ${primaryAction.icon}`} aria-hidden="true" />}
+              <span>{primaryAction.label}</span>
             </button>
           )}
           {secondaryAction && (
-            <button type="button" className="btn btn-ghost btn-sm" style={{ color: 'var(--color-text-muted)' }} onClick={secondaryAction.onClick}>
+            <button type="button" className="btn btn-secondary" onClick={secondaryAction.onClick}>
               {secondaryAction.label}
             </button>
           )}
