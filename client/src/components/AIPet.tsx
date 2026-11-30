@@ -408,6 +408,40 @@ const GUIDED_ORDER: GuidedStepId[] = [
 const TOUR_KEY = 'equilibra_tour_done';
 const CHAT_OPEN_KEY = 'equilibra_chat_ever_opened';
 
+interface FaqItem {
+  label: string;
+  question: string;
+  triggersTour?: boolean;
+}
+
+const FAQ_ITEMS: FaqItem[] = [
+  {
+    label: 'Como fazer o tutorial?',
+    question: 'Quero fazer o tutorial da plataforma',
+    triggersTour: true,
+  },
+  {
+    label: 'O que é a NR-1?',
+    question: 'O que a NR-1 exige sobre riscos psicossociais?',
+  },
+  {
+    label: 'Como funciona o HSE-IT?',
+    question: 'Como funciona a pesquisa HSE-IT e o mínimo de 5 respostas?',
+  },
+  {
+    label: 'Como criar um plano 5W2H?',
+    question: 'Como criar um plano de ação 5W2H na plataforma?',
+  },
+];
+
+function isTutorialRequest(text: string): boolean {
+  const normalized = text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  return /\b(tutorial|tour guiado|refazer o? ?tour|iniciar o? ?tour|fazer o? ?tour)\b/.test(normalized);
+}
+
 // ── Helpers ────────────────────────────────────────────────────────────────
 function resolve<T>(val: T | ((ctx: StepContext) => T), ctx: StepContext): T {
   return typeof val === 'function' ? (val as (ctx: StepContext) => T)(ctx) : val;
@@ -671,32 +705,72 @@ export const AIPet: React.FC<AIPetProps> = ({ currentRoute, companyName, onNavig
   }, [messages.length]);
 
   // ── Chat: enviar ───────────────────────────────────────────────────────
-  const handleSend = useCallback(async () => {
-    const text = inputValue.trim();
-    if (!text || isLoading) return;
-    const newMessages: Message[] = [...messages, { role: 'user', content: text }];
-    setMessages(newMessages);
-    setInputValue('');
-    setIsLoading(true);
-    setIsSpeaking(false);
-    try {
-      const response = await post<{ reply: string }>('/assistant/chat', {
-        messages: newMessages,
-        context: { route: currentRoute, companyName: companyName || '' },
-      });
-      const reply = response?.reply || 'Desculpe, não consegui gerar uma resposta agora.';
-      setMessages((prev) => [...prev, { role: 'assistant', content: reply }]);
-      setIsSpeaking(true);
-      setTimeout(() => setIsSpeaking(false), 1500);
-    } catch {
-      setMessages((prev) => [
-        ...prev,
-        { role: 'assistant', content: 'Ops, estou temporariamente indisponível. Tente novamente em instantes.' },
-      ]);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [inputValue, isLoading, messages, currentRoute, companyName]);
+  const sendMessage = useCallback(
+    async (rawText: string, forceTour = false) => {
+      const text = rawText.trim();
+      if (!text || isLoading) return;
+
+      const newMessages: Message[] = [...messages, { role: 'user', content: text }];
+
+      if (forceTour || isTutorialRequest(text)) {
+        const hasDoneTourBefore = Boolean(localStorage.getItem(TOUR_KEY));
+        setMessages([
+          ...newMessages,
+          {
+            role: 'assistant',
+            content: hasDoneTourBefore
+              ? 'Claro! Vou iniciar o tutorial da plataforma agora. 🚀'
+              : 'O tutorial inicial já vai começar! Vou iniciar para você agora. 🚀',
+          },
+        ]);
+        setInputValue('');
+        setTimeout(() => {
+          setIsChatOpen(false);
+          readiness.refresh();
+          setTourPhase('overview');
+          setOverviewStep(0);
+          setGuidedStepId('g-check');
+          setGuardMsg(null);
+          setTourActive(true);
+        }, 450);
+        return;
+      }
+
+      setMessages(newMessages);
+      setInputValue('');
+      setIsLoading(true);
+      setIsSpeaking(false);
+      try {
+        const response = await post<{ reply: string }>('/assistant/chat', {
+          messages: newMessages,
+          context: { route: currentRoute, companyName: companyName || '' },
+        });
+        const reply = response?.reply || 'Desculpe, não consegui gerar uma resposta agora.';
+        setMessages((prev) => [...prev, { role: 'assistant', content: reply }]);
+        setIsSpeaking(true);
+        setTimeout(() => setIsSpeaking(false), 1500);
+      } catch {
+        setMessages((prev) => [
+          ...prev,
+          { role: 'assistant', content: 'Ops, estou temporariamente indisponível. Tente novamente em instantes.' },
+        ]);
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [isLoading, messages, currentRoute, companyName, readiness],
+  );
+
+  const handleSend = useCallback(() => {
+    void sendMessage(inputValue);
+  }, [sendMessage, inputValue]);
+
+  const handleFaqClick = useCallback(
+    (faq: FaqItem) => {
+      void sendMessage(faq.question, Boolean(faq.triggersTour));
+    },
+    [sendMessage],
+  );
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -780,16 +854,6 @@ export const AIPet: React.FC<AIPetProps> = ({ currentRoute, companyName, onNavig
       setGuidedStepId(targetAlt);
     }
   }, [currentGuidedStep, stepCtx]);
-
-  const handleRestartTour = useCallback(() => {
-    setIsChatOpen(false);
-    readiness.refresh();
-    setTourPhase('overview');
-    setOverviewStep(0);
-    setGuidedStepId('g-check');
-    setGuardMsg(null);
-    setTourActive(true);
-  }, [readiness]);
 
   // ── Posicionamento estratégico do balão (nunca cobre o alvo/modal) ──────
   const getTourBubbleStyle = (): React.CSSProperties => {
@@ -1049,15 +1113,6 @@ export const AIPet: React.FC<AIPetProps> = ({ currentRoute, companyName, onNavig
           <button
             type="button"
             className="equi-panel-close"
-            onClick={handleRestartTour}
-            title="Refazer tutorial"
-            aria-label="Refazer tutorial"
-          >
-            <i className="fa-solid fa-route" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="equi-panel-close"
             onClick={() => setIsChatOpen(false)}
             aria-label="Fechar assistente"
           >
@@ -1072,6 +1127,23 @@ export const AIPet: React.FC<AIPetProps> = ({ currentRoute, companyName, onNavig
               <div className="equi-bubble">{msg.content}</div>
             </div>
           ))}
+          {messages.length <= 1 && !isLoading && (
+            <div className="equi-faq" aria-label="Perguntas frequentes">
+              <span className="equi-faq-title">Perguntas frequentes</span>
+              <div className="equi-faq-list">
+                {FAQ_ITEMS.map((faq) => (
+                  <button
+                    key={faq.label}
+                    type="button"
+                    className="equi-faq-chip"
+                    onClick={() => handleFaqClick(faq)}
+                  >
+                    {faq.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {isLoading && (
             <div className="equi-msg equi-msg--assistant">
               <div className="equi-msg-icon" aria-hidden="true">🤖</div>
