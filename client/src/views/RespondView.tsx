@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { get, post } from '../core/api';
+import { LoadingSpinner } from '../components/LoadingSpinner';
 
 export interface Question {
   id: string;
@@ -205,8 +206,8 @@ export const RespondView: React.FC<RespondViewProps> = ({
     return (
       <div className="min-h-screen flex items-center justify-center bg-surface-subtle p-4">
         <div className="card p-8 text-center max-w-sm bg-surface">
-          <div className="w-12 h-12 mx-auto mb-3 rounded-full bg-primary/10 flex items-center justify-center">
-            <i className="fa-solid fa-spinner fa-spin text-primary text-xl" aria-hidden="true" />
+          <div className="w-12 h-12 mx-auto mb-3 rounded-xl bg-primary/10 flex items-center justify-center">
+            <LoadingSpinner size="sm" />
           </div>
           <p className="font-semibold text-sm">Carregando pesquisa...</p>
           <p className="text-xs color-text-muted mt-1">Garantindo conexão segura e confidencial.</p>

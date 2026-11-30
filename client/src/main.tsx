@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './styles/index.css';
 import { Shell } from './components/Shell';
 import { AIPet } from './components/AIPet';
+import { LoadingSpinner } from './components/LoadingSpinner';
 import { AuthView } from './views/AuthView';
 import { TodayView } from './views/TodayView';
 import { SurveysView } from './views/SurveysView';
@@ -329,12 +330,10 @@ const App: React.FC = () => {
     return (
       <div className="app-loading" role="status" aria-live="polite">
         <div className="app-loading-mark">
-          <span className="app-loading-orbit" aria-hidden="true" />
-          <i className="fa-solid fa-scale-balanced" aria-hidden="true" />
+          <LoadingSpinner size="md" />
         </div>
         <strong>Preparando seu espaço</strong>
         <p>Carregando a Equilibra com segurança</p>
-        <span className="app-loading-track" aria-hidden="true"><span /></span>
       </div>
     );
   }
