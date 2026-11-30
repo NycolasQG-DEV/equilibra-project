@@ -194,6 +194,7 @@ export const OrganizationView: React.FC = () => {
                 type="button"
                 className="btn btn-primary btn-sm"
                 onClick={openMemberModal}
+                data-tour="add-member"
               >
                 <i className="fa-solid fa-user-plus mr-1" aria-hidden="true" /> Adicionar Colaborador
               </button>
@@ -415,7 +416,7 @@ export const OrganizationView: React.FC = () => {
       {/* Modal de Novo Colaborador (2 etapas leves) */}
       {memberModal && (
         <div className="dialog-overlay" role="dialog" aria-modal="true">
-          <div className="dialog-box max-w-md">
+          <div className="dialog-box max-w-md" data-tour="member-modal-box">
             <div className="dialog-header flex items-center justify-between pb-3 border-b border-border">
               <div>
                 <h2 className="dialog-title text-sm font-bold m-0 text-primary">Adicionar Colaborador</h2>

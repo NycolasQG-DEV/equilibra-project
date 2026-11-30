@@ -212,7 +212,7 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
           </div>
         )}
 
-        <div className="card p-6 bg-surface border border-border space-y-5">
+        <div className="card p-6 bg-surface border border-border space-y-5" data-tour="survey-actions-area">
           {selectedSurvey.status === 'draft' && (
             <>
               <div>
@@ -361,7 +361,7 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
           </div>
         )}
 
-        <div className="card p-6 bg-surface border border-border space-y-5">
+        <div className="card p-6 bg-surface border border-border space-y-5" data-tour="survey-actions-area">
           {selectedSurvey.status === 'draft' && (
             <>
               <div>

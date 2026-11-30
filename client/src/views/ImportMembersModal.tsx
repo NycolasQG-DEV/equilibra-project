@@ -126,7 +126,7 @@ export const ImportMembersModal: React.FC<ImportMembersModalProps> = ({ open, on
 
   return (
     <div className="dialog-overlay" role="dialog" aria-modal="true" aria-labelledby="import-modal-title">
-      <div className="dialog-box dialog-box-lg max-h-[90vh] flex flex-col">
+      <div className="dialog-box dialog-box-lg max-h-[90vh] flex flex-col" data-tour="import-modal-box">
         <div className="dialog-header">
           <div>
             <h2 id="import-modal-title" className="dialog-title">Importar Colaboradores por Planilha</h2>

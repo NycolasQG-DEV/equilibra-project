@@ -326,7 +326,11 @@
   to   { transform: scale(1); }
 }
 
-/* ── Tour Overlay ── */
+/* ═══════════════════════════════════════════════════════════
+   TOUR OVERLAY — sistema completo
+   ═══════════════════════════════════════════════════════════ */
+
+/* Camada raiz do tour: cobre tudo, não bloqueia cliques por padrão */
 .equi-tour-overlay {
   position: fixed;
   inset: 0;
@@ -334,130 +338,340 @@
   pointer-events: none;
 }
 
+/* Backdrop escuro (passos centralizados) — bloqueia cliques fora do balão, NUNCA fecha o tour */
 .equi-tour-backdrop {
-  position: absolute;
-  inset: 0;
-  background: rgba(9, 10, 15, 0.52);  /* Mesmo tom do --sidebar-bg */
-  pointer-events: all;
-  backdrop-filter: blur(1px);
-}
-
-.equi-tour-bubble {
   position: fixed;
-  z-index: 9992;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-xl), 0 0 0 1px rgba(67, 56, 202, 0.06);
-  padding: 18px 20px 16px;
-  max-width: 292px;
+  inset: 0;
+  z-index: 9984;
+  background: rgba(7, 8, 14, 0.68);
+  backdrop-filter: blur(2.5px);
+  -webkit-backdrop-filter: blur(2.5px);
   pointer-events: all;
-  animation: equi-panel-open 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-.equi-tour-equi {
-  font-size: 32px;
-  text-align: center;
-  margin-bottom: 10px;
-  line-height: 1;
+/* Spotlight masks (4 peças em volta da área destacada) — bloqueia cliques fora do alvo */
+.equi-spotlight-mask {
+  position: fixed;
+  z-index: 9984;
+  background: rgba(7, 8, 14, 0.72);
+  backdrop-filter: blur(1.5px);
+  -webkit-backdrop-filter: blur(1.5px);
+  pointer-events: all;
+  transition: none; /* sem lag nas masks — o anel já anima */
 }
 
-.equi-tour-step-label {
-  font-size: 10px;
-  font-weight: var(--font-weight-bold);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--color-primary);
-  margin-bottom: 3px;
+/* Escudo transparente na fase 1 (overview): deixa o alvo nítido no spotlight, mas bloqueia clique */
+.equi-overview-hole-shield {
+  position: fixed;
+  z-index: 9984;
+  background: transparent;
+  pointer-events: all;
+  cursor: default;
 }
 
-.equi-tour-title {
-  font-size: var(--font-size-base);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-primary);
-  margin-bottom: 5px;
-  letter-spacing: -0.01em;
-}
-
-.equi-tour-text {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-secondary);
-  line-height: var(--line-height-relaxed);
-  margin-bottom: 14px;
-}
-
-.equi-tour-actions {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-.equi-tour-skip {
-  font-size: 11px;
-  color: var(--color-text-muted);
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 3px 0;
-  font-family: var(--font-body);
-  transition: color var(--transition-fast);
-}
-.equi-tour-skip:hover { color: var(--color-text-secondary); }
-
-.equi-tour-next {
-  padding: 7px 16px;
-  border-radius: var(--radius-md);
-  border: none;
-  background: var(--color-primary);
-  color: var(--color-text-on-primary);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-  font-family: var(--font-body);
-  cursor: pointer;
-  transition: background var(--transition-fast);
-  letter-spacing: -0.01em;
-}
-.equi-tour-next:hover { background: var(--color-primary-dark); }
-
-/* Dots indicadores de passo */
-.equi-tour-dots {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  flex: 1;
-}
-.equi-tour-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--color-border-strong);
-  transition: background var(--transition-fast), width var(--transition-fast);
-}
-.equi-tour-dot--active {
-  width: 14px;
-  border-radius: var(--radius-pill);
-  background: var(--color-primary);
-}
-
-/* Anel de highlight */
+/* Anel sutil e limpo sobre o elemento alvo */
 .equi-highlight-ring {
   position: fixed;
-  z-index: 9986;
-  border-radius: var(--radius-md);
-  box-shadow:
-    0 0 0 2px var(--color-primary),
-    0 0 0 6px rgba(67, 56, 202, 0.18);
+  z-index: 9990;
+  border-radius: var(--radius-lg, 10px);
   pointer-events: none;
-  animation: equi-ring-pulse 2s infinite;
+  animation: equi-ring-pulse 2.4s ease-in-out infinite;
+  transition:
+    top 340ms cubic-bezier(0.16, 1, 0.3, 1),
+    left 340ms cubic-bezier(0.16, 1, 0.3, 1),
+    width 340ms cubic-bezier(0.16, 1, 0.3, 1),
+    height 340ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes equi-ring-pulse {
-  0%, 100% {
-    box-shadow: 0 0 0 2px var(--color-primary), 0 0 0 6px rgba(67,56,202,0.16);
-  }
-  50% {
-    box-shadow: 0 0 0 2px var(--color-accent), 0 0 0 10px rgba(67,56,202,0.08);
-  }
+  0%, 100% { box-shadow: 0 0 0 2px var(--color-primary, #4338ca), 0 0 0 5px rgba(67, 56, 202, 0.16); }
+  50%       { box-shadow: 0 0 0 2px var(--color-primary, #4338ca), 0 0 0 8px rgba(67, 56, 202, 0.07); }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   BALÃO DO TOUR — visual limpo, nativo ao Equilibra
+   ═══════════════════════════════════════════════════════════ */
+
+.equi-tour-bubble {
+  position: fixed;
+  z-index: 9995;
+  width: 320px;
+  max-width: calc(100vw - 24px);
+  background: var(--color-surface, #fff);
+  border-radius: var(--radius-xl, 16px);
+  border: 1px solid var(--color-border, #e2e8f0);
+  box-shadow: var(--shadow-xl, 0 20px 44px rgba(15, 23, 42, 0.18));
+  pointer-events: all;
+  overflow: hidden;
+  animation: equi-bubble-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transition:
+    top  340ms cubic-bezier(0.16, 1, 0.3, 1),
+    left 340ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes equi-bubble-in {
+  from { opacity: 0; transform: scale(0.95) translateY(8px); }
+  to   { opacity: 1; transform: scale(1)    translateY(0);   }
+}
+
+/* Linha fina de progresso no topo do card */
+.equi-tour-progress {
+  width: 100%;
+  height: 3px;
+  background: var(--color-surface-subtle, #f1f5f9);
+  overflow: hidden;
+}
+
+.equi-tour-progress-bar {
+  height: 100%;
+  background: var(--color-primary, #4338ca);
+  transition: width 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Cabeçalho limpo sem faixa pesada */
+.equi-tour-topbar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 14px 8px;
+}
+
+/* Avatar discreto do Equi */
+.equi-tour-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-md, 8px);
+  background: var(--color-primary-subtle, rgba(67, 56, 202, 0.08));
+  border: 1px solid var(--color-primary-border, rgba(67, 56, 202, 0.18));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.equi-tour-avatar--typing {
+  animation: equi-speak 0.45s ease-in-out infinite alternate;
+}
+
+/* Metadados: apenas eyebrow limpo */
+.equi-tour-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.equi-tour-meta-label {
+  font-size: 10px;
+  font-weight: var(--font-weight-bold, 700);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-primary, #4338ca);
+  line-height: 1.2;
+}
+
+/* Botão pular discreto */
+.equi-tour-skip {
+  padding: 4px 8px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-text-muted, #64748b);
+  font-size: 11px;
+  font-weight: var(--font-weight-medium, 500);
+  font-family: var(--font-body);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 150ms, color 150ms;
+  flex-shrink: 0;
+}
+.equi-tour-skip:hover {
+  background: var(--color-surface-subtle, #f1f5f9);
+  color: var(--color-text-primary, #0f172a);
+}
+
+/* Corpo do balão */
+.equi-tour-body {
+  padding: 2px 16px 14px;
+}
+
+.equi-tour-title {
+  font-family: var(--font-display, inherit);
+  font-size: 14px;
+  font-weight: var(--font-weight-bold, 700);
+  color: var(--color-text-primary, #0f172a);
+  margin: 0 0 5px;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+
+.equi-tour-text {
+  font-size: 12.5px;
+  color: var(--color-text-secondary, #475569);
+  line-height: 1.5;
+  margin: 0 0 12px;
+  min-height: 36px;
+}
+
+/* Cursor de máquina de escrever */
+.equi-type-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 12px;
+  margin-left: 2px;
+  vertical-align: -1px;
+  background: var(--color-primary, #4338ca);
+  animation: equi-cursor-blink 0.7s steps(2, start) infinite;
+}
+
+@keyframes equi-cursor-blink {
+  to { opacity: 0; }
+}
+
+/* Contador de membros em tempo real */
+.equi-tour-member-counter {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: var(--radius-md, 8px);
+  background: var(--color-warning-bg, #fffbeb);
+  border: 1px solid var(--color-warning-border, #fde68a);
+  color: var(--color-warning-text, #92400e);
+  font-size: 11.5px;
+  font-weight: var(--font-weight-medium, 500);
+  margin-bottom: 10px;
+}
+
+.equi-tour-member-counter i { font-size: 12px; opacity: 0.8; flex-shrink: 0; }
+.equi-tour-member-counter strong { font-weight: 700; }
+
+/* Contador OK (equipe completa) */
+.equi-tour-member-counter.is-ok {
+  background: var(--color-success-bg, #f0fdf4);
+  border-color: var(--color-success-border, #bbf7d0);
+  color: var(--color-success-text, #15803d);
+}
+.equi-tour-member-counter.is-ok strong { color: var(--color-success-text, #15803d); }
+
+.equi-tour-counter-spin {
+  margin-left: auto;
+  opacity: 0.45;
+  font-size: 11px;
+}
+
+/* Alerta de guard — bloqueia avanço com mensagem */
+.equi-tour-guard-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: var(--radius-md, 8px);
+  background: var(--color-danger-bg, #fef2f2);
+  border: 1px solid var(--color-danger-border, #fecaca);
+  color: var(--color-danger-text, #dc2626);
+  font-size: 11.5px;
+  font-weight: var(--font-weight-medium, 500);
+  margin-bottom: 10px;
+  animation: equi-bubble-in 0.18s ease both;
+}
+.equi-tour-guard-alert i { flex-shrink: 0; margin-top: 2px; }
+
+/* Rodapé de ações */
+.equi-tour-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border, #e2e8f0);
+}
+
+/* Botão voltar / secundário */
+.equi-tour-prev {
+  padding: 6px 11px;
+  border-radius: var(--radius-md, 8px);
+  border: 1px solid var(--color-border, #e2e8f0);
+  background: var(--color-surface, #fff);
+  color: var(--color-text-secondary, #475569);
+  font-size: 11.5px;
+  font-weight: var(--font-weight-semibold, 600);
+  font-family: var(--font-body);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 150ms, color 150ms, border-color 150ms;
+}
+.equi-tour-prev:hover {
+  background: var(--color-surface-subtle, #f8fafc);
+  color: var(--color-text-primary, #0f172a);
+}
+
+/* Botão principal (Próximo / Concluir) */
+.equi-tour-next {
+  padding: 6px 13px;
+  border-radius: var(--radius-md, 8px);
+  border: none;
+  background: var(--color-primary, #4338ca);
+  color: var(--color-text-on-primary, #fff);
+  font-size: 11.5px;
+  font-weight: var(--font-weight-semibold, 600);
+  font-family: var(--font-body);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 150ms;
+}
+.equi-tour-next:hover {
+  background: var(--color-primary-dark, #3730a3);
+}
+
+/* Pílula "aguarde ação" */
+.equi-tour-wait-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--color-primary-subtle, rgba(67, 56, 202, 0.08));
+  color: var(--color-primary, #4338ca);
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold, 600);
+  font-family: var(--font-body);
+  white-space: nowrap;
+}
+
+/* Bloco de convite (fim da fase 1) */
+.equi-tour-invite-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Botão destaque do convite */
+.equi-tour-invite-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 14px;
+  border-radius: var(--radius-md, 8px);
+  border: none;
+  background: var(--color-primary, #4338ca);
+  color: var(--color-text-on-primary, #fff);
+  font-size: 12.5px;
+  font-weight: var(--font-weight-semibold, 600);
+  font-family: var(--font-body);
+  cursor: pointer;
+  transition: background 150ms;
+}
+.equi-tour-invite-cta:hover {
+  background: var(--color-primary-dark, #3730a3);
+}
+
+.equi-tour-invite-secondary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 /* ── Aviso LGPD / guardrail (mensagem especial) ── */
@@ -467,3 +681,4 @@
   color: var(--color-warning-text) !important;
   font-size: 12px !important;
 }
+

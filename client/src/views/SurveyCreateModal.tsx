@@ -145,7 +145,7 @@ export const SurveyCreateModal: React.FC<SurveyCreateModalProps> = ({
 
   return (
     <div className="dialog-overlay" role="dialog" aria-modal="true">
-      <div className="dialog-box max-w-lg max-h-[90vh] overflow-y-auto">
+      <div className="dialog-box max-w-lg max-h-[90vh] overflow-y-auto" data-tour="survey-modal-box">
         <div className="dialog-header flex items-center justify-between pb-3 border-b border-border">
           <div>
             <h2 className="dialog-title text-base font-bold m-0 text-primary">
@@ -176,7 +176,7 @@ export const SurveyCreateModal: React.FC<SurveyCreateModalProps> = ({
 
           {/* ETAPA 1: Nome & Ciclo */}
           {step === 1 && (
-            <div className="space-y-4">
+            <div className="space-y-4" data-tour="survey-step-1">
               <div>
                 <label className="label text-xs font-semibold block mb-1.5">Título da Pesquisa *</label>
                 <input
@@ -218,7 +218,7 @@ export const SurveyCreateModal: React.FC<SurveyCreateModalProps> = ({
 
           {/* ETAPA 2: Instrumento & Setores */}
           {step === 2 && (
-            <div className="space-y-4">
+            <div className="space-y-4" data-tour="survey-step-2">
               <div>
                 <label className="label text-xs font-semibold block mb-1.5">Instrumento Aplicado</label>
                 <div className="card p-3.5 border border-primary bg-primary-subtle/20">
@@ -278,7 +278,7 @@ export const SurveyCreateModal: React.FC<SurveyCreateModalProps> = ({
 
           {/* ETAPA 3: Prazo & Lançamento */}
           {step === 3 && (
-            <div className="space-y-4">
+            <div className="space-y-4" data-tour="survey-step-3">
               <div>
                 <label className="label text-xs font-semibold block mb-2">Duração da Coleta</label>
                 <div className="grid grid-cols-3 gap-2.5">
