@@ -21,12 +21,13 @@ function plans() {
         plan.members < 5 ||
         !Number.isInteger(plan.users) ||
         plan.users < 1 ||
-        plan.organizations !== 1,
+        !Number.isInteger(plan.organizations) ||
+        plan.organizations < 1,
     ) ||
     new Set(value.map((plan) => plan.id)).size !== value.length
   )
     throw new DomainError(
-      "Configure planos válidos; esta versão suporta uma empresa por assinatura.",
+      "Configure planos válidos com pelo menos 1 empresa por assinatura.",
       503,
     );
   if (

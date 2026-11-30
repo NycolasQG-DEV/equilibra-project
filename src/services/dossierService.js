@@ -40,6 +40,9 @@ function buildDossierData(account) {
   const allGroups = storage.read('groups') || [];
   const groups = allGroups.filter((g) => g.accountId === accountId);
 
+  const allOrgs = storage.read('organizations') || [];
+  const orgMeta = account.organization || allOrgs.find((o) => o.id === accountId) || null;
+
   const rawPayload = JSON.stringify({
     accountId,
     reports: reports.map((r) => r.id),
@@ -52,6 +55,23 @@ function buildDossierData(account) {
     title: `Dossiê Técnico de Apoio ao PGR — ${companyName}`,
     generatedAt: new Date().toISOString(),
     organization: companyName,
+    organizationDetails: orgMeta
+      ? {
+          name: orgMeta.name || companyName,
+          cnpj: orgMeta.cnpj || null,
+          cnae: orgMeta.cnae || null,
+          riskGrade: orgMeta.riskGrade || null,
+          technicalResponsible: orgMeta.technicalResponsible || null,
+        }
+      : { name: companyName, cnpj: null, cnae: null, riskGrade: null, technicalResponsible: null },
+    ghes: groups.map((g) => ({
+      id: g.id,
+      name: g.name,
+      gheCode: g.gheCode || null,
+      sector: g.sector || null,
+      roles: g.roles || [],
+      exposedCount: Array.isArray(g.memberIds) ? g.memberIds.length : 0,
+    })),
     snapshotHash,
     limitations: DOSSIER_LIMITATIONS,
     governance: {
@@ -158,7 +178,9 @@ function generateDossierPdf(dossierData) {
     } else {
       dossierData.assessments.forEach((a, idx) => {
         doc.fontSize(10).fillColor('#0f172a').text(`${idx + 1}. ${a.title} [Status: ${a.status.toUpperCase()}]`);
-        doc.fontSize(8).fillColor('#475569').text(`   Fator: ${a.factor} | Prioridade: ${a.classification || 'pending'}`);
+        const matrixInfo = a.riskScore != null ? ` | Matriz 5x5: ${a.riskScore} (${a.riskLevel || '-'})` : '';
+        doc.fontSize(8).fillColor('#475569').text(`   Fator: ${a.factor} | Prioridade: ${a.classification || 'pending'}${matrixInfo}`);
+        if (a.groupExposed || a.hazard) doc.text(`   GHE/Expostos: ${a.groupExposed || '-'} | Fonte/Perigo: ${a.hazard || '-'}`);
         if (a.context) doc.text(`   Contexto (2ª camada): ${a.context}`);
         if (a.decision) doc.text(`   Decisão Técnica (4ª camada): ${a.decision}`);
         doc.moveDown(0.3);
@@ -187,8 +209,22 @@ function generateDossierPdf(dossierData) {
     doc.moveDown(1);
 
     // ── Trilha de Auditoria e Rodapé ───────────────────────────────────────
-    doc.fontSize(12).fillColor('#1e3a8a').text('5. Rastreabilidade e Assinatura Digital');
+    doc.fontSize(12).fillColor('#1e3a8a').text('5. Rastreabilidade e Responsável Técnico');
     doc.moveDown(0.3);
+    const org = dossierData.organizationDetails;
+    if (org?.cnpj || org?.cnae) {
+      doc.fontSize(9).fillColor('#334155').text(
+        `Organização: ${org.name} | CNPJ: ${org.cnpj || 'Não informado'} | CNAE: ${org.cnae || 'Não informado'} | Grau de Risco: ${org.riskGrade || '-'}`,
+      );
+      doc.moveDown(0.3);
+    }
+    const rt = org?.technicalResponsible;
+    if (rt?.name) {
+      doc.fontSize(9).fillColor('#0f172a').text(
+        `Responsável Técnico: ${rt.name} — Registro: ${rt.registry || '-'} (${rt.uf || '-'})`,
+      );
+      doc.moveDown(0.5);
+    }
     doc.fontSize(8).fillColor('#64748b').text(
       `Este documento possui integridade criptográfica atestada pelo snapshot SHA-256: ${dossierData.snapshotHash}. ` +
       `Trilha cronológica auditada com ${dossierData.auditTrail.length} eventos registrados.`,

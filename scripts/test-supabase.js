@@ -1,74 +1,89 @@
-/**
- * Script de diagnóstico de conexão Supabase
- * Uso: node scripts/test-supabase.js
- */
+'use strict';
+
+/** Diagnóstico somente leitura. Não imprime chaves nem conteúdo das tabelas. */
 const path = require('node:path');
 const fs = require('node:fs');
-
-// Carrega .env manualmente
 const envPath = path.join(__dirname, '..', '.env');
-if (fs.existsSync(envPath)) {
-  const lines = fs.readFileSync(envPath, 'utf8').split('\n');
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    const eq = trimmed.indexOf('=');
-    if (eq < 0) continue;
-    const key = trimmed.slice(0, eq).trim();
-    const val = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, '');
-    if (!process.env[key]) process.env[key] = val;
-  }
-  console.log('[✓] .env carregado');
-}
+if (fs.existsSync(envPath)) process.loadEnvFile(envPath);
 
 const { createClient } = require('@supabase/supabase-js');
-
-const url = process.env.SUPABASE_URL;
-const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY;
-
-console.log('URL:', url ? url : 'AUSENTE');
-console.log('KEY:', key ? key.substring(0, 30) + '...' : 'AUSENTE');
-
+const url = String(process.env.SUPABASE_URL || '').trim();
+const key = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
 if (!url || !key) {
-  console.error('[ERRO] Credenciais ausentes no .env');
+  console.error('[FALHA] Defina SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY.');
   process.exit(1);
 }
 
-const sb = createClient(url.trim(), key.trim(), {
-  auth: { persistSession: false, autoRefreshToken: false }
-});
+const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+const tables = require('../src/config/supabaseClient').TABLES;
 
-const TABLES = ['accounts', 'members', 'groups', 'surveys', 'reports', 'invitations', 'responses', 'sessions', 'management', 'evidences'];
+async function checkTable(table) {
+  let count = 0;
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await client.from(table).select('id').range(from, from + 999);
+    if (error) throw new Error(error.message);
+    if (!Array.isArray(data)) throw new Error('Resposta inválida.');
+    count += data.length;
+    if (data.length < 1000) return count;
+  }
+}
+
+async function checkDuplicateKeys(table, columns, keyFor) {
+  const rows = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await client.from(table).select(columns).range(from, from + 999);
+    if (error) throw new Error(error.message);
+    if (!Array.isArray(data)) throw new Error('Resposta inválida.');
+    rows.push(...data);
+    if (data.length < 1000) return countDuplicates(rows, keyFor);
+  }
+}
+
+function countDuplicates(rows, keyFor) {
+  const counts = new Map();
+  for (const row of rows) {
+    const key = keyFor(row);
+    if (key) counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  return [...counts.values()].filter((count) => count > 1).length;
+}
 
 async function main() {
-  console.log('\n--- Teste de conexão Supabase ---\n');
-
-  for (const table of TABLES) {
+  let failures = 0;
+  const collections = {};
+  console.log('Diagnóstico somente leitura do Supabase');
+  for (const table of tables) {
     try {
-      const start = Date.now();
-      const { data, error } = await sb.from(table).select('id').limit(1);
-      const ms = Date.now() - start;
-      if (error) {
-        console.log(`[ERRO] ${table.padEnd(15)} → ${error.message} (code: ${error.code})`);
-      } else {
-        console.log(`[OK]   ${table.padEnd(15)} → ${(data || []).length} registros amostrados (${ms}ms)`);
-      }
-    } catch (e) {
-      console.log(`[FAIL] ${table.padEnd(15)} → ${e.message}`);
+      collections[table] = await checkTable(table);
+      console.log(`[OK] ${table}: ${collections[table]} registros acessíveis`);
+    } catch (error) {
+      failures += 1;
+      console.error(`[FALHA] ${table}: ${error.message}`);
     }
   }
-
-  console.log('\n--- Fim do diagnóstico ---');
-  process.exit(0);
+  const duplicateChecks = [
+    ['e-mails de contas por empresa', 'accounts', 'id,email:data->>email,organizationId:data->>organizationId', (row) => row.email && `${row.organizationId || row.id}\0${String(row.email).trim().toLowerCase()}`],
+    ['nomes de grupos por empresa', 'groups', 'id,accountId:data->>accountId,name:data->>name', (row) => row.accountId && row.name && `${row.accountId}\0${String(row.name).trim().toLocaleLowerCase('pt-BR')}`],
+    ['CNPJs por conta', 'organizations', 'id,ownerAccountId:data->>ownerAccountId,cnpj:data->>cnpj', (row) => row.ownerAccountId && row.cnpj && `${row.ownerAccountId}\0${String(row.cnpj).replace(/[^a-z0-9]/gi, '').toUpperCase()}`],
+    ['e-mails de colaboradores por empresa', 'members', 'id,accountId:data->>accountId,email:data->>email', (row) => row.accountId && row.email && `${row.accountId}\0${String(row.email).trim().toLowerCase()}`],
+  ];
+  if (duplicateChecks.every(([, table]) => Object.hasOwn(collections, table))) {
+    for (const [label, table, columns, keyFor] of duplicateChecks) {
+      const duplicateCount = await checkDuplicateKeys(table, columns, keyFor);
+      if (duplicateCount) {
+        failures += 1;
+        console.error(`[FALHA] ${duplicateCount} conflito(s): ${label}. Migração de unicidade aguarda análise manual.`);
+      } else {
+        console.log(`[OK] Sem duplicidades: ${label}.`);
+      }
+    }
+  }
+  if (failures) process.exitCode = 1;
+  else console.log(`[OK] Todas as ${tables.length} tabelas responderam.`);
 }
 
 const timeout = setTimeout(() => {
-  console.error('\n[TIMEOUT] Conexão com Supabase excedeu 15 segundos. Verifique se o projeto está pausado.');
+  console.error('[FALHA] Diagnóstico excedeu 30 segundos.');
   process.exit(2);
-}, 15000);
-timeout.unref();
-
-main().catch(e => {
-  console.error('Erro fatal:', e);
-  process.exit(1);
-});
+}, 30000);
+main().catch((error) => { console.error(`[FATAL] ${error.message}`); process.exitCode = 1; }).finally(() => clearTimeout(timeout));

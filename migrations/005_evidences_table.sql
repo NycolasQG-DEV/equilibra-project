@@ -17,7 +17,8 @@ create index if not exists idx_evidences_survey  on evidences ((data->>'surveyId
 alter table evidences enable row level security;
 
 -- Política: service_role tem acesso irrestrito (backend usa service_role key)
-create policy if not exists "service_role_evidences_all"
+drop policy if exists "service_role_evidences_all" on evidences;
+create policy "service_role_evidences_all"
   on evidences
   for all
   to service_role

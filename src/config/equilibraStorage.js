@@ -3,9 +3,12 @@ const path = require('node:path');
 const supabase = require('./supabaseClient');
 
 const directory = process.env.EQUILIBRA_DATA_DIR || path.join(__dirname, '..', '..', 'data');
-const files = Object.fromEntries(['accounts', 'members', 'groups', 'surveys', 'reports', 'invitations', 'responses', 'sessions', 'management', 'evidences'].map((name) => [name, path.join(directory, `${name}.json`)]));
+const files = Object.fromEntries(['accounts', 'organizations', 'members', 'groups', 'surveys', 'reports', 'invitations', 'responses', 'sessions', 'management', 'evidences'].map((name) => [name, path.join(directory, `${name}.json`)]));
 
 let memoryCache = null;
+let cloudSyncedCache = null;
+let syncQueue = Promise.resolve();
+let lastSyncTask = Promise.resolve();
 
 /**
  * Carrega todos os dados do Supabase na inicialização do servidor.
@@ -17,12 +20,10 @@ async function initSupabaseIfEnabled() {
     const data = await supabase.loadAll();
     if (data) {
       memoryCache = data;
+      cloudSyncedCache = JSON.parse(JSON.stringify(data));
+      syncQueue = Promise.resolve();
+      lastSyncTask = Promise.resolve();
       console.log('✅ [Storage] Supabase conectado e sincronizado com sucesso!');
-      if (typeof supabase.purgeOrphans === 'function') {
-        supabase.purgeOrphans().catch((err) => {
-          console.warn('[Storage] Aviso na purga de órfãos:', err.message);
-        });
-      }
       return true;
     }
   } catch (err) {
@@ -32,6 +33,7 @@ async function initSupabaseIfEnabled() {
 }
 
 function initializeStorage() {
+  if (supabase.isEnabled()) return;
   fs.mkdirSync(directory, { recursive: true });
   for (const file of Object.values(files)) if (!fs.existsSync(file)) fs.writeFileSync(file, '[]\n', { encoding: 'utf8', flag: 'wx', mode: 0o600 });
   const journal = path.join(directory, '.transaction.json');
@@ -46,7 +48,10 @@ function initializeStorage() {
 }
 
 function read(name) {
-  if (supabase.isEnabled() && memoryCache && memoryCache[name]) {
+  if (supabase.isEnabled()) {
+    if (!memoryCache || !memoryCache[name]) {
+      throw new Error(`[Storage] Coleção "${name}" indisponível: Supabase não inicializado.`);
+    }
     return JSON.parse(JSON.stringify(memoryCache[name]));
   }
   initializeStorage();
@@ -91,25 +96,35 @@ function rawWrite(name, value) {
 }
 
 function writeMany(changes) {
-  initializeStorage();
   for (const name of Object.keys(changes)) if (!files[name]) throw new Error('Coleção desconhecida.');
 
-  // Atualiza cache em memória se ativo
-  if (memoryCache) {
+  // Modo PostgreSQL (Supabase): fila sequencial para evitar race conditions entre escritas
+  if (supabase.isEnabled()) {
+    if (!memoryCache || !cloudSyncedCache) {
+      throw new Error('[Storage] Supabase ainda não foi inicializado; gravação cancelada.');
+    }
     for (const [name, value] of Object.entries(changes)) {
+      if (!Array.isArray(value)) throw new Error(`Coleção inválida: "${name}".`);
       memoryCache[name] = JSON.parse(JSON.stringify(value));
     }
-  }
-
-  // Sincroniza assincronamente com o Supabase
-  if (supabase.isEnabled()) {
-    setImmediate(() => {
-      supabase.syncMany(changes).catch((err) => {
-        console.error('[Supabase] Erro na persistência assíncrona:', err.message);
-      });
+    const nextSnapshot = JSON.parse(JSON.stringify(memoryCache));
+    const task = syncQueue.then(async () => {
+      await supabase.syncManyDiff(cloudSyncedCache, nextSnapshot);
+      cloudSyncedCache = nextSnapshot;
     });
+    task.catch(() => {});
+    syncQueue = task.catch((err) => {
+      console.error('[Supabase] Erro na persistência incremental:', err.message);
+    });
+    lastSyncTask = task;
+    return task;
   }
 
+  for (const [name, value] of Object.entries(changes)) {
+    if (!Array.isArray(value)) throw new Error(`Coleção inválida: "${name}".`);
+  }
+
+  initializeStorage();
   backup();
   const journal = path.join(directory, '.transaction.json');
   const temporary = `${journal}.${process.pid}.${Date.now()}-${Math.random().toString(36).slice(2, 7)}.tmp`;
@@ -143,22 +158,18 @@ function write(name, value) { writeMany({ [name]: value }); }
  */
 async function deleteDirectly(table, id) {
   if (supabase.isEnabled() && id) {
-    try {
-      await supabase.deleteById(table, id);
-    } catch (err) {
-      console.error(`[Storage] Erro ao deletar diretamente ${id} de ${table}:`, err.message);
-    }
+    await supabase.deleteById(table, id);
   }
 }
 
 async function deleteManyDirectly(table, ids) {
   if (supabase.isEnabled() && Array.isArray(ids) && ids.length > 0) {
-    try {
-      await supabase.deleteByIds(table, ids);
-    } catch (err) {
-      console.error(`[Storage] Erro ao deletar múltiplos registros de ${table}:`, err.message);
-    }
+    await supabase.deleteByIds(table, ids);
   }
+}
+
+function flush() {
+  return lastSyncTask;
 }
 
 module.exports = {
@@ -167,6 +178,7 @@ module.exports = {
   read,
   write,
   writeMany,
+  flush,
   deleteDirectly,
   deleteManyDirectly,
   backup,

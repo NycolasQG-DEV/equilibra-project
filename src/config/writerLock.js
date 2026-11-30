@@ -1,7 +1,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { directory, initializeStorage } = require("./equilibraStorage");
+const { directory, initializeStorage, supabase } = require("./equilibraStorage");
 function acquire() {
+  if (supabase.isEnabled()) return;
   fs.mkdirSync(directory, { recursive: true });
   const filename = path.join(directory, ".writer.lock");
   if (fs.existsSync(filename)) {

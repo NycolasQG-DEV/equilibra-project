@@ -1,7 +1,8 @@
 const crypto = require("node:crypto");
 const { DomainError } = require("../domain/workflow");
+const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1 };
 function derive(password, salt = crypto.randomBytes(16).toString("hex")) {
-  return `${salt}:${crypto.scryptSync(password, salt, 64).toString("hex")}`;
+  return `${salt}:${crypto.scryptSync(password, salt, 64, SCRYPT_PARAMS).toString("hex")}`;
 }
 function verify(password, stored) {
   if (

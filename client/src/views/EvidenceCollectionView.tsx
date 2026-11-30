@@ -12,6 +12,7 @@
 
 import React, { useEffect, useState, useCallback } from 'react';
 import { get, post, put, del } from '../core/api';
+import { GuidedEmptyState } from '../components/GuidedEmptyState';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -246,20 +247,16 @@ export const EvidenceCollectionView: React.FC = () => {
           {[1, 2, 3].map((i) => <div key={i} className="skeleton skeleton-row" />)}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="empty-state">
-          <i className="fa-solid fa-folder-open empty-state-icon" aria-hidden="true" />
-          <p className="empty-state-title">Nenhuma evidência registrada</p>
-          <p className="empty-state-desc mb-4">
-            Registre observações de campo, grupos focais, entrevistas ou documentos para alimentar as hipóteses técnicas.
-          </p>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={() => { setShowForm(true); setError(null); setForm(EMPTY_FORM); }}
-          >
-            <i className="fa-solid fa-plus mr-1" aria-hidden="true" /> Registrar Primeira Evidência
-          </button>
-        </div>
+        <GuidedEmptyState
+          icon="fa-folder-open"
+          title="Nenhuma evidência registrada"
+          description="Registre observações de campo, grupos focais, entrevistas ou documentos para complementar o PGR."
+          primaryAction={{
+            label: 'Nova Evidência',
+            icon: 'fa-plus',
+            onClick: () => { setShowForm(true); setError(null); setForm(EMPTY_FORM); },
+          }}
+        />
       ) : (
         <div className="evidence-grid">
           {filtered.map((rec) => (

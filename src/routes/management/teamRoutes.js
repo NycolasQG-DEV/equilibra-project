@@ -108,9 +108,6 @@ module.exports = function createRouter() {
     const sessions = storage.read("sessions").filter(s => s.accountId !== removedAccountId);
     accounts.splice(idx, 1);
     storage.writeMany({ accounts, sessions });
-    if (storage.deleteDirectly) {
-      storage.deleteDirectly('accounts', removedAccountId);
-    }
     repo.transaction(req.account, "team.member_removed", () => ({ id: removedAccountId }));
     res.status(204).end();
   });

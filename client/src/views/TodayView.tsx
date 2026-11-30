@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { get, post } from '../core/api';
+import { GuidedEmptyState } from '../components/GuidedEmptyState';
 import type { Survey, Action5W2H, RiskAssessment } from '../../../types';
 
 interface TodayKPIs {
@@ -608,19 +609,17 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
             <div className="p-0">
               {surveys.length === 0 ? (
-                <div className="home-empty-coletas">
-                  <div className="w-14 h-14 rounded-full bg-primary-subtle text-primary text-xl inline-flex items-center justify-center mb-4">
-                    <i className="fa-solid fa-clipboard-list" aria-hidden="true" />
-                  </div>
-                  <h3 className="font-semibold text-base color-text-primary mb-2">
-                    Nenhuma coleta ativa neste ciclo
-                  </h3>
-                  <p className="text-xs color-text-secondary max-w-md mx-auto mb-6 leading-relaxed">
-                    Inicie um novo ciclo de escuta para coletar percepções anônimas da equipe com sigilo e conformidade NR-1.
-                  </p>
-                  <button type="button" className="btn btn-primary btn-sm px-5 py-2.5" onClick={onOpenNewSurvey}>
-                    <i className="fa-solid fa-plus mr-1.5" aria-hidden="true" /> Abrir Nova Coleta
-                  </button>
+                <div className="p-4">
+                  <GuidedEmptyState
+                    icon="fa-clipboard-list"
+                    title="Nenhuma coleta aberta agora"
+                    description="Inicie uma pesquisa HSE-IT para coletar percepções anônimas da equipe."
+                    primaryAction={{
+                      label: 'Abrir Nova Coleta',
+                      icon: 'fa-plus',
+                      onClick: onOpenNewSurvey,
+                    }}
+                  />
                 </div>
               ) : (
                 <div className="overflow-x-auto py-2">
@@ -722,7 +721,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   {noResponseSurveys.length} {noResponseSurveys.length === 1 ? 'pesquisa não possui nenhuma resposta' : 'pesquisas não possuem nenhuma resposta'}.
                 </div>
                 <p className="text-xs color-text-secondary">
-                  Envie o link seguro aos colaboradores ou dispare via WhatsApp para garantir o quórum amostral mínimo de 5 respostas.
+                  Envie o link seguro aos colaboradores ou dispare por e-mail para garantir o quórum amostral mínimo de 5 respostas.
                 </p>
                 <button
                   type="button"

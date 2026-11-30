@@ -27,6 +27,11 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     headers.set('Authorization', `Bearer ${token}`);
   }
 
+  const activeOrgId = localStorage.getItem('equilibra_org_id');
+  if (activeOrgId && !headers.has('X-Organization-Id')) {
+    headers.set('X-Organization-Id', activeOrgId);
+  }
+
   const response = await fetch(url, { ...options, headers, credentials: 'include' });
 
   if (response.status === 204) {
@@ -68,4 +73,27 @@ export function put<T>(endpoint: string, data?: unknown): Promise<T> {
 
 export function del<T>(endpoint: string): Promise<T> {
   return request<T>(endpoint, { method: 'DELETE' });
+}
+
+export async function downloadFile(endpoint: string, fallbackName: string): Promise<void> {
+  const url = endpoint.startsWith('http') ? endpoint : `/api${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
+  const headers = new Headers();
+  const token = localStorage.getItem('equilibra_token');
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  const activeOrgId = localStorage.getItem('equilibra_org_id');
+  if (activeOrgId) headers.set('X-Organization-Id', activeOrgId);
+
+  const response = await fetch(url, { method: 'GET', headers, credentials: 'include' });
+  if (!response.ok) {
+    throw new ApiError(`Erro ao baixar arquivo (HTTP ${response.status})`, response.status);
+  }
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = objectUrl;
+  anchor.download = fallbackName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(objectUrl);
 }

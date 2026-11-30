@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { get, post, put, del } from '../core/api';
+import { get, post, del } from '../core/api';
+import { GuidedEmptyState } from '../components/GuidedEmptyState';
+import { ImportMembersModal } from './ImportMembersModal';
 import type { Member, Group } from '../../../types';
 
 export const OrganizationView: React.FC = () => {
@@ -10,8 +12,9 @@ export const OrganizationView: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  // Modal de Membro
+  // Modal de Membro (2 etapas)
   const [memberModal, setMemberModal] = useState(false);
+  const [memberStep, setMemberStep] = useState<1 | 2>(1);
   const [memberName, setMemberName] = useState('');
   const [memberEmail, setMemberEmail] = useState('');
   const [memberRole, setMemberRole] = useState('');
@@ -19,9 +22,12 @@ export const OrganizationView: React.FC = () => {
   const [memberGroupIds, setMemberGroupIds] = useState<string[]>([]);
   const [memberSubmitting, setMemberSubmitting] = useState(false);
 
-  // Modal de Grupo
+  // Modal de Grupo / GHE
   const [groupModal, setGroupModal] = useState(false);
+  const [importModal, setImportModal] = useState(false);
   const [groupName, setGroupName] = useState('');
+  const [groupGheCode, setGroupGheCode] = useState('');
+  const [groupSector, setGroupSector] = useState('');
   const [groupSubmitting, setGroupSubmitting] = useState(false);
 
   // Busca
@@ -43,7 +49,7 @@ export const OrganizationView: React.FC = () => {
         setGroups(groupsRes.value);
       }
     } catch (err: any) {
-      setError(err?.message || 'Erro ao carregar organização.');
+      setError(err?.message || 'Erro ao carregar equipe e setores.');
     } finally {
       setLoading(false);
     }
@@ -58,10 +64,23 @@ export const OrganizationView: React.FC = () => {
     setTimeout(() => setSuccess(null), 4000);
   };
 
+  const openMemberModal = () => {
+    setError(null);
+    setMemberStep(1);
+    setMemberGroupIds(groups.length > 0 ? [groups[0].id] : []);
+    setMemberModal(true);
+  };
+
   const handleCreateMember = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!memberName.trim() || !memberEmail.trim()) {
       setError('Informe nome e e-mail do colaborador.');
+      setMemberStep(1);
+      return;
+    }
+    if (memberStep === 1) {
+      setError(null);
+      setMemberStep(2);
       return;
     }
     try {
@@ -76,7 +95,12 @@ export const OrganizationView: React.FC = () => {
       });
       showSuccess('Colaborador adicionado com sucesso!');
       setMemberModal(false);
-      setMemberName(''); setMemberEmail(''); setMemberRole(''); setMemberDept(''); setMemberGroupIds([]);
+      setMemberStep(1);
+      setMemberName('');
+      setMemberEmail('');
+      setMemberRole('');
+      setMemberDept('');
+      setMemberGroupIds([]);
       await loadData();
     } catch (err: any) {
       setError(err?.message || 'Erro ao criar colaborador.');
@@ -102,13 +126,19 @@ export const OrganizationView: React.FC = () => {
     try {
       setGroupSubmitting(true);
       setError(null);
-      await post('/groups', { name: groupName.trim() });
-      showSuccess('Setor criado com sucesso!');
+      await post('/groups', {
+        name: groupName.trim(),
+        gheCode: groupGheCode.trim() || undefined,
+        sector: groupSector.trim() || undefined,
+      });
+      showSuccess('Setor / GHE criado com sucesso!');
       setGroupModal(false);
       setGroupName('');
+      setGroupGheCode('');
+      setGroupSector('');
       await loadData();
     } catch (err: any) {
-      setError(err?.message || 'Erro ao criar setor.');
+      setError(err?.message || 'Erro ao criar setor / GHE.');
     } finally {
       setGroupSubmitting(false);
     }
@@ -136,26 +166,40 @@ export const OrganizationView: React.FC = () => {
       {/* Header */}
       <div className="page-header">
         <div>
-          <h1 className="page-title">Organização & Mapeamento da Força de Trabalho</h1>
+          <h1 className="page-title">Equipe e Setores</h1>
           <p className="page-subtitle">
-            Base de colaboradores e setores para garantir quórum amostral válido nos ciclos de escuta
+            Cadastre colaboradores e organize os setores ou GHEs da empresa ativa.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => setGroupModal(true)}
-          >
-            <i className="fa-solid fa-plus mr-1" aria-hidden="true" /> Novo Setor
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={() => { setMemberGroupIds(groups.length > 0 ? [groups[0].id] : []); setMemberModal(true); }}
-          >
-            <i className="fa-solid fa-user-plus mr-1" aria-hidden="true" /> Adicionar Colaborador
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {tab === 'groups' ? (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => setGroupModal(true)}
+            >
+              <i className="fa-solid fa-plus mr-1" aria-hidden="true" /> Novo Setor / GHE
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                data-tour="import-sheet"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setImportModal(true)}
+              >
+                <i className="fa-solid fa-file-excel mr-1" aria-hidden="true" /> Importar Planilha
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={openMemberModal}
+                data-tour="add-member"
+              >
+                <i className="fa-solid fa-user-plus mr-1" aria-hidden="true" /> Adicionar Colaborador
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -217,8 +261,11 @@ export const OrganizationView: React.FC = () => {
               className={`filter-tab ${tab === t ? 'active' : ''}`}
               onClick={() => setTab(t)}
             >
-              <i className={`fa-solid ${t === 'people' ? 'fa-users' : 'fa-layer-group'} mr-1.5`} aria-hidden="true" />
-              {t === 'people' ? `Colaboradores (${members.length})` : `Setores (${groups.length})`}
+              <i
+                className={`fa-solid ${t === 'people' ? 'fa-users' : 'fa-layer-group'} mr-1.5`}
+                aria-hidden="true"
+              />
+              {t === 'people' ? `Colaboradores (${members.length})` : `Setores & GHEs (${groups.length})`}
             </button>
           ))}
         </div>
@@ -227,7 +274,7 @@ export const OrganizationView: React.FC = () => {
           <input
             type="text"
             className="input text-xs w-full pl-8"
-            placeholder={tab === 'people' ? 'Buscar colaborador ou setor...' : 'Buscar setor...'}
+            placeholder={tab === 'people' ? 'Buscar colaborador ou setor...' : 'Buscar setor ou GHE...'}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -238,26 +285,30 @@ export const OrganizationView: React.FC = () => {
       {loading ? (
         <div className="skeleton h-64 rounded-xl" />
       ) : tab === 'people' ? (
-        /* Tab: Colaboradores */
         filteredMembers.length === 0 ? (
-          <div className="card p-10 text-center bg-surface">
-            <i className="fa-solid fa-users text-4xl color-text-muted mb-3" aria-hidden="true" />
-            <h3 className="font-semibold text-sm mb-1">Nenhum colaborador encontrado</h3>
-            <p className="text-xs color-text-secondary mb-3">
-              {search
-                ? 'Ajuste os termos da busca.'
-                : 'Adicione colaboradores individualmente ou importe uma planilha CSV.'}
-            </p>
-            {!search && (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => setMemberModal(true)}
-              >
-                <i className="fa-solid fa-user-plus mr-1" aria-hidden="true" /> Adicionar Primeiro Colaborador
-              </button>
-            )}
-          </div>
+          search ? (
+            <div className="card p-10 text-center bg-surface border border-border">
+              <i className="fa-solid fa-magnifying-glass text-3xl color-text-muted mb-3" aria-hidden="true" />
+              <h3 className="font-semibold text-sm mb-1">Nenhum colaborador encontrado</h3>
+              <p className="text-xs color-text-secondary m-0">Ajuste os termos da busca.</p>
+            </div>
+          ) : (
+            <GuidedEmptyState
+              icon="fa-users"
+              title="Cadastre os primeiros colaboradores"
+              description="Adicione as pessoas que participarão das escutas. Com 5 ou mais em cada setor, os relatórios são anonimizados automaticamente."
+              hint="Dica: comece pelo setor com maior exposição a risco."
+              primaryAction={{
+                label: 'Adicionar Colaborador',
+                icon: 'fa-user-plus',
+                onClick: openMemberModal,
+              }}
+              secondaryAction={{
+                label: 'Importar Planilha (.xlsx / .csv)',
+                onClick: () => setImportModal(true),
+              }}
+            />
+          )
         ) : (
           <div className="card overflow-hidden border border-border">
             <div className="overflow-x-auto">
@@ -322,98 +373,155 @@ export const OrganizationView: React.FC = () => {
             </div>
           </div>
         )
+      ) : filteredGroups.length === 0 ? (
+        <GuidedEmptyState
+          icon="fa-layer-group"
+          title="Crie seus setores ou GHEs"
+          description="Setores e Grupos Homogêneos de Exposição segmentam os resultados mantendo o anonimato de cada pessoa."
+          hint="Mínimo de 5 colaboradores por setor para garantir sigilo estatístico."
+          primaryAction={{
+            label: 'Criar Setor / GHE',
+            icon: 'fa-plus',
+            onClick: () => setGroupModal(true),
+          }}
+        />
       ) : (
-        /* Tab: Setores / Grupos */
-        filteredGroups.length === 0 ? (
-          <div className="card p-10 text-center bg-surface">
-            <i className="fa-solid fa-layer-group text-4xl color-text-muted mb-3" aria-hidden="true" />
-            <h3 className="font-semibold text-sm mb-1">Nenhum setor encontrado</h3>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => setGroupModal(true)}>
-              <i className="fa-solid fa-plus mr-1" aria-hidden="true" /> Criar Primeiro Setor
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredGroups.map((g) => {
-              const memberCount = g.memberIds?.length || 0;
-              const quorumOk = memberCount >= 5;
-              return (
-                <div key={g.id} className="card p-4 bg-surface border border-border">
-                  <div className="flex items-center justify-between mb-3">
-                    <h3 className="font-bold text-sm text-primary">{g.name}</h3>
-                    <span
-                      className={`badge ${quorumOk ? 'badge-success' : 'badge-warning'} text-[10px]`}
-                    >
-                      {quorumOk ? '✓ Quórum OK' : 'Abaixo do quórum'}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 text-xs color-text-secondary mb-2">
-                    <i className="fa-solid fa-users" aria-hidden="true" />
-                    <span>{memberCount} {memberCount === 1 ? 'colaborador' : 'colaboradores'}</span>
-                  </div>
-                  <p className="text-[11px] color-text-muted">
-                    {quorumOk
-                      ? 'Este setor possui quórum suficiente para garantir a anonimização nas escutas.'
-                      : `Mínimo de 5 necessário. Faltam ${Math.max(0, 5 - memberCount)} colaboradores para garantir o sigilo estatístico.`}
-                  </p>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredGroups.map((g) => {
+            const memberCount = g.memberIds?.length || 0;
+            const quorumOk = memberCount >= 5;
+            return (
+              <div key={g.id} className="card p-4 bg-surface border border-border">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="font-bold text-sm text-primary">{g.name}</h3>
+                  <span className={`badge ${quorumOk ? 'badge-success' : 'badge-warning'} text-[10px]`}>
+                    {quorumOk ? '✓ Quórum OK' : 'Abaixo do quórum'}
+                  </span>
                 </div>
-              );
-            })}
-          </div>
-        )
+                <div className="flex items-center gap-2 text-xs color-text-secondary mb-2">
+                  <i className="fa-solid fa-users" aria-hidden="true" />
+                  <span>{memberCount} {memberCount === 1 ? 'colaborador' : 'colaboradores'}</span>
+                </div>
+                <p className="text-[11px] color-text-muted">
+                  {quorumOk
+                    ? 'Este setor possui quórum suficiente para garantir a anonimização nas escutas.'
+                    : `Mínimo de 5 necessário. Faltam ${Math.max(0, 5 - memberCount)} colaboradores para garantir o sigilo estatístico.`}
+                </p>
+              </div>
+            );
+          })}
+        </div>
       )}
 
-      {/* Modal de Novo Colaborador */}
+      {/* Modal de Novo Colaborador (2 etapas leves) */}
       {memberModal && (
         <div className="dialog-overlay" role="dialog" aria-modal="true">
-          <div className="dialog-box max-w-lg">
+          <div className="dialog-box max-w-md" data-tour="member-modal-box">
             <div className="dialog-header flex items-center justify-between pb-3 border-b border-border">
-              <h2 className="dialog-title text-sm font-bold m-0 text-primary">Adicionar Colaborador</h2>
+              <div>
+                <h2 className="dialog-title text-sm font-bold m-0 text-primary">Adicionar Colaborador</h2>
+                <span className="text-[11px] color-text-muted">
+                  {memberStep === 1 ? 'Etapa 1 de 2 · Identificação' : 'Etapa 2 de 2 · Cargo & Grupos (opcional)'}
+                </span>
+              </div>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMemberModal(false)}>
                 <i className="fa-solid fa-xmark" aria-hidden="true" />
               </button>
             </div>
-            <form onSubmit={handleCreateMember} className="dialog-body space-y-3 pt-3">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                  <label className="label text-xs font-semibold block mb-1">Nome Completo *</label>
-                  <input type="text" className="input w-full text-xs" placeholder="Ex: Maria Silva" value={memberName} onChange={(e) => setMemberName(e.target.value)} required />
-                </div>
-                <div>
-                  <label className="label text-xs font-semibold block mb-1">E-mail de Contato *</label>
-                  <input type="email" className="input w-full text-xs" placeholder="maria@empresa.com.br" value={memberEmail} onChange={(e) => setMemberEmail(e.target.value)} required />
-                </div>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                  <label className="label text-xs font-semibold block mb-1">Função / Cargo</label>
-                  <input type="text" className="input w-full text-xs" placeholder="Ex: Analista de RH" value={memberRole} onChange={(e) => setMemberRole(e.target.value)} />
-                </div>
-                <div>
-                  <label className="label text-xs font-semibold block mb-1">Departamento / Setor</label>
-                  <input type="text" className="input w-full text-xs" placeholder="Ex: Recursos Humanos" value={memberDept} onChange={(e) => setMemberDept(e.target.value)} />
-                </div>
-              </div>
-              <div>
-                <label className="label text-xs font-semibold block mb-1">Incluir nos Grupos de Escuta</label>
-                <div className="flex flex-wrap gap-2">
-                  {groups.map((g) => (
-                    <button
-                      type="button"
-                      key={g.id}
-                      className={`btn btn-xs ${memberGroupIds.includes(g.id) ? 'btn-primary' : 'btn-secondary'}`}
-                      onClick={() => toggleMemberGroup(g.id)}
-                    >
-                      {memberGroupIds.includes(g.id) && <i className="fa-solid fa-check mr-1 text-[10px]" aria-hidden="true" />}
-                      {g.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="dialog-footer flex justify-end gap-2 pt-2 border-t border-border">
-                <button type="button" className="btn btn-secondary btn-xs" onClick={() => setMemberModal(false)}>Cancelar</button>
+            <div className="w-full h-1 bg-surface-subtle">
+              <div
+                className="h-full bg-primary transition-all duration-300"
+                style={{ width: memberStep === 1 ? '50%' : '100%' }}
+              />
+            </div>
+            <form onSubmit={handleCreateMember} className="dialog-body space-y-4 pt-4">
+              {memberStep === 1 ? (
+                <>
+                  <div>
+                    <label className="label text-xs font-semibold block mb-1.5">Nome Completo *</label>
+                    <input
+                      type="text"
+                      className="input w-full text-sm"
+                      placeholder="Ex: Maria Silva"
+                      value={memberName}
+                      onChange={(e) => setMemberName(e.target.value)}
+                      autoFocus
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="label text-xs font-semibold block mb-1.5">E-mail de Contato *</label>
+                    <input
+                      type="email"
+                      className="input w-full text-sm"
+                      placeholder="maria@empresa.com.br"
+                      value={memberEmail}
+                      onChange={(e) => setMemberEmail(e.target.value)}
+                      required
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                      <label className="label text-xs font-semibold block mb-1.5">Função / Cargo</label>
+                      <input
+                        type="text"
+                        className="input w-full text-xs"
+                        placeholder="Ex: Analista de RH"
+                        value={memberRole}
+                        onChange={(e) => setMemberRole(e.target.value)}
+                        autoFocus
+                      />
+                    </div>
+                    <div>
+                      <label className="label text-xs font-semibold block mb-1.5">Departamento</label>
+                      <input
+                        type="text"
+                        className="input w-full text-xs"
+                        placeholder="Ex: Recursos Humanos"
+                        value={memberDept}
+                        onChange={(e) => setMemberDept(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="label text-xs font-semibold block mb-1.5">Incluir nos Setores / GHEs</label>
+                    <div className="flex flex-wrap gap-2">
+                      {groups.map((g) => (
+                        <button
+                          type="button"
+                          key={g.id}
+                          className={`btn btn-xs ${memberGroupIds.includes(g.id) ? 'btn-primary' : 'btn-secondary'}`}
+                          onClick={() => toggleMemberGroup(g.id)}
+                        >
+                          {memberGroupIds.includes(g.id) && <i className="fa-solid fa-check mr-1 text-[10px]" aria-hidden="true" />}
+                          {g.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+              <div className="dialog-footer flex justify-between gap-2 pt-3 border-t border-border">
+                {memberStep === 2 ? (
+                  <button type="button" className="btn btn-secondary btn-xs" onClick={() => setMemberStep(1)}>
+                    <i className="fa-solid fa-arrow-left mr-1" aria-hidden="true" /> Voltar
+                  </button>
+                ) : (
+                  <button type="button" className="btn btn-secondary btn-xs" onClick={() => setMemberModal(false)}>
+                    Cancelar
+                  </button>
+                )}
                 <button type="submit" className="btn btn-primary btn-xs" disabled={memberSubmitting}>
-                  {memberSubmitting ? 'Salvando...' : 'Adicionar Colaborador'}
+                  {memberStep === 1 ? (
+                    <>Continuar <i className="fa-solid fa-arrow-right ml-1" aria-hidden="true" /></>
+                  ) : memberSubmitting ? (
+                    'Salvando...'
+                  ) : (
+                    'Concluir Cadastro'
+                  )}
                 </button>
               </div>
             </form>
@@ -424,29 +532,65 @@ export const OrganizationView: React.FC = () => {
       {/* Modal de Novo Setor */}
       {groupModal && (
         <div className="dialog-overlay" role="dialog" aria-modal="true">
-          <div className="dialog-box max-w-sm">
+          <div className="dialog-box max-w-md">
             <div className="dialog-header flex items-center justify-between pb-3 border-b border-border">
               <h2 className="dialog-title text-sm font-bold m-0 text-primary">Criar Setor / Grupo de Risco</h2>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setGroupModal(false)}>
                 <i className="fa-solid fa-xmark" aria-hidden="true" />
               </button>
             </div>
-            <form onSubmit={handleCreateGroup} className="dialog-body space-y-3 pt-3">
+            <form onSubmit={handleCreateGroup} className="dialog-body space-y-4 pt-4">
               <div>
-                <label className="label text-xs font-semibold block mb-1">Nome do Setor *</label>
-                <input type="text" className="input w-full text-xs" placeholder="Ex: Logística / Produção / Administrativo" value={groupName} onChange={(e) => setGroupName(e.target.value)} required />
+                <label className="label text-xs font-semibold block mb-1.5">Nome do Setor / GHE *</label>
+                <input
+                  type="text"
+                  className="input w-full text-sm"
+                  placeholder="Ex: GHE-01 Soldagem / Administrativo"
+                  value={groupName}
+                  onChange={(e) => setGroupName(e.target.value)}
+                  autoFocus
+                  required
+                />
               </div>
-              <p className="text-[11px] color-text-muted">O setor precisa ter no mínimo 5 colaboradores para que os dados sejam divulgados no relatório (proteção de privacidade e sigilo estatístico).</p>
-              <div className="dialog-footer flex justify-end gap-2 pt-2 border-t border-border">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="label text-xs font-semibold block mb-1.5">Código GHE (opcional)</label>
+                  <input type="text" className="input w-full text-xs" placeholder="Ex: GHE-01" value={groupGheCode} onChange={(e) => setGroupGheCode(e.target.value)} />
+                </div>
+                <div>
+                  <label className="label text-xs font-semibold block mb-1.5">Setor (opcional)</label>
+                  <input type="text" className="input w-full text-xs" placeholder="Ex: Produção" value={groupSector} onChange={(e) => setGroupSector(e.target.value)} />
+                </div>
+              </div>
+              <div className="p-3 rounded-lg bg-primary-subtle border border-primary-border text-[11px] color-text-secondary flex items-start gap-2">
+                <i className="fa-solid fa-shield-halved text-primary mt-0.5" aria-hidden="true" />
+                <span>O setor precisa de no mínimo 5 colaboradores para exibir recortes no relatório, preservando o sigilo estatístico.</span>
+              </div>
+              <div className="dialog-footer flex justify-end gap-2 pt-3 border-t border-border">
                 <button type="button" className="btn btn-secondary btn-xs" onClick={() => setGroupModal(false)}>Cancelar</button>
                 <button type="submit" className="btn btn-primary btn-xs" disabled={groupSubmitting}>
-                  {groupSubmitting ? 'Criando...' : 'Criar Setor'}
+                  {groupSubmitting ? 'Criando...' : 'Criar Setor / GHE'}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      <ImportMembersModal
+        open={importModal}
+        onClose={() => setImportModal(false)}
+        onImported={({ imported, groupsCreated }) => {
+          setImportModal(false);
+          setError(null);
+          setSuccess(
+            `${imported} colaborador(es) importado(s) com sucesso${
+              groupsCreated ? ` e ${groupsCreated} setor(es) criado(s)` : ''
+            }.`
+          );
+          void loadData();
+        }}
+      />
     </div>
   );
 };

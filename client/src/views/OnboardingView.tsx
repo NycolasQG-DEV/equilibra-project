@@ -1,667 +1,143 @@
 import React, { useState } from 'react';
 import { post } from '../core/api';
 
-interface OnboardingStep {
-  id: string;
-  title: string;
-  description: string;
-  icon: string;
-}
-
-const STEPS: OnboardingStep[] = [
-  {
-    id: 'company',
-    title: 'Perfil da Empresa',
-    description: 'Configure os dados cadastrais e o contexto setorial da organização',
-    icon: 'fa-building',
-  },
-  {
-    id: 'establishment',
-    title: 'Estabelecimento & Local',
-    description: 'Informe o(s) estabelecimento(s) e endereço(s) onde os trabalhadores atuam',
-    icon: 'fa-map-location-dot',
-  },
-  {
-    id: 'structure',
-    title: 'Estrutura Organizacional',
-    description: 'Defina os setores, processos de trabalho, funções e jornadas predominantes',
-    icon: 'fa-sitemap',
-  },
-  {
-    id: 'review',
-    title: 'Revisão & Confirmação',
-    description: 'Revise o contexto cadastrado antes de iniciar o primeiro ciclo de escuta',
-    icon: 'fa-circle-check',
-  },
+const STEPS = [
+  { title: 'Identificação', description: 'Como identificamos esta empresa?', icon: 'fa-building' },
+  { title: 'Atividade', description: 'Entenda o trabalho realizado', icon: 'fa-industry' },
+  { title: 'Rotina', description: 'Como o trabalho acontece no dia a dia?', icon: 'fa-clock' },
+  { title: 'Estrutura', description: 'Organize os grupos das pesquisas', icon: 'fa-sitemap' },
+  { title: 'Revisão', description: 'Confira antes de salvar', icon: 'fa-circle-check' },
 ];
-
-const SECTORS = [
-  'Escritório & Serviços',
-  'Indústria & Produção',
-  'Logística & Transporte',
-  'Varejo & Atendimento',
-  'Saúde & Cuidado',
-  'Educação',
-  'Tecnologia',
-  'Construção Civil',
-  'Agronegócio',
-  'Outro',
+const SECTORS = ['Agricultura', 'Comércio', 'Construção', 'Educação', 'Indústria', 'Logística', 'Saúde', 'Serviços', 'Tecnologia', 'Outro'];
+const RANGES = [
+  ['1-19', '1 a 19 pessoas'], ['20-99', '20 a 99 pessoas'], ['100-499', '100 a 499 pessoas'],
+  ['500-999', '500 a 999 pessoas'], ['1000+', '1.000 ou mais'], ['unknown', 'Ainda não sei'],
 ];
+const SHIFT_OPTIONS = ['Comercial', 'Turnos diurnos', 'Turnos noturnos', 'Revezamento', 'Escala variável'];
+const PRACTICES = ['CIPA atuante', 'Canal de escuta', 'Ações de saúde', 'Avaliação de riscos', 'Treinamento de lideranças'];
 
-const SHIFT_TYPES = [
-  { value: 'diurno', label: 'Diurno (fixo)' },
-  { value: 'noturno', label: 'Noturno (fixo)' },
-  { value: 'revezamento', label: 'Revezamento (turnos rotativos)' },
-  { value: 'flexivel', label: 'Flexível / Home Office' },
-  { value: 'hibrido', label: 'Híbrido (presencial + remoto)' },
-];
+type Context = {
+  sector: string; mainActivity: string; employeeRange: string; workModel: string;
+  shifts: string[]; seasonality: string; recentChanges: string; preventionPractices: string[];
+};
+const initialContext: Context = {
+  sector: '', mainActivity: '', employeeRange: '', workModel: '', shifts: [],
+  seasonality: '', recentChanges: '', preventionPractices: [],
+};
 
-interface OnboardingData {
-  // Step 1: Company
-  companyName: string;
-  cnpj: string;
-  sector: string;
-  size: 'pequena' | 'media' | 'grande' | '';
-  hasExistingPGR: boolean;
-  // Step 2: Establishment
-  establishmentName: string;
-  address: string;
-  city: string;
-  state: string;
-  cnae: string;
-  totalWorkers: string;
-  // Step 3: Structure
-  departments: string[];
-  newDepartment: string;
-  activities: string[];
-  newActivity: string;
-  shiftTypes: string[];
-  hasNightShift: boolean;
-  hasIntensiveSchedule: boolean;
-}
+interface OnboardingViewProps { onComplete: () => void; onSkip?: () => void; initialCompanyName?: string }
 
-interface OnboardingViewProps {
-  onComplete: () => void;
-  onSkip?: () => void;
-}
-
-export const OnboardingView: React.FC<OnboardingViewProps> = ({ onComplete, onSkip }) => {
-  const [currentStep, setCurrentStep] = useState(0);
+export const OnboardingView: React.FC<OnboardingViewProps> = ({ onComplete, onSkip, initialCompanyName = '' }) => {
+  const [step, setStep] = useState(0);
+  const [companyName, setCompanyName] = useState(initialCompanyName);
+  const [cnpj, setCnpj] = useState('');
+  const [context, setContext] = useState<Context>(initialContext);
+  const [groups, setGroups] = useState<string[]>([]);
+  const [newGroup, setNewGroup] = useState('');
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState('');
 
-  const [data, setData] = useState<OnboardingData>({
-    companyName: '',
-    cnpj: '',
-    sector: '',
-    size: '',
-    hasExistingPGR: false,
-    establishmentName: '',
-    address: '',
-    city: '',
-    state: '',
-    cnae: '',
-    totalWorkers: '',
-    departments: [],
-    newDepartment: '',
-    activities: [],
-    newActivity: '',
-    shiftTypes: [],
-    hasNightShift: false,
-    hasIntensiveSchedule: false,
-  });
-
-  const update = (key: keyof OnboardingData, value: any) => {
-    setData((prev) => ({ ...prev, [key]: value }));
+  const update = (key: keyof Context, value: string | string[]) => setContext((current) => ({ ...current, [key]: value }));
+  const toggle = (key: 'shifts' | 'preventionPractices', value: string) => {
+    const current = context[key];
+    update(key, current.includes(value) ? current.filter((item) => item !== value) : [...current, value]);
   };
-
-  const addDepartment = () => {
-    const name = data.newDepartment.trim();
-    if (!name || data.departments.includes(name)) return;
-    update('departments', [...data.departments, name]);
-    update('newDepartment', '');
-  };
-
-  const removeDepartment = (name: string) => {
-    update('departments', data.departments.filter((d) => d !== name));
-  };
-
-  const addActivity = () => {
-    const name = data.newActivity.trim();
-    if (!name || data.activities.includes(name)) return;
-    update('activities', [...data.activities, name]);
-    update('newActivity', '');
-  };
-
-  const removeActivity = (name: string) => {
-    update('activities', data.activities.filter((a) => a !== name));
-  };
-
-  const toggleShift = (value: string) => {
-    update(
-      'shiftTypes',
-      data.shiftTypes.includes(value)
-        ? data.shiftTypes.filter((s) => s !== value)
-        : [...data.shiftTypes, value]
-    );
-  };
-
-  const handleNext = () => {
-    setError(null);
-    if (currentStep === 0 && !data.companyName.trim()) {
-      setError('Informe o nome da empresa para continuar.');
-      return;
+  const addGroup = () => {
+    const value = newGroup.trim();
+    if (value && !groups.some((group) => group.toLocaleLowerCase('pt-BR') === value.toLocaleLowerCase('pt-BR'))) {
+      setGroups((current) => [...current, value]);
+      setNewGroup('');
     }
-    if (currentStep === 1 && !data.establishmentName.trim()) {
-      setError('Informe ao menos o nome do estabelecimento.');
-      return;
+  };
+
+  const next = () => {
+    setError('');
+    if (step === 0 && !companyName.trim()) return setError('Informe o nome da empresa.');
+    if (step === 1 && (!context.sector || context.mainActivity.trim().length < 20 || !context.employeeRange)) {
+      return setError('Escolha o ramo, a faixa de pessoas e descreva a atividade com pelo menos 20 caracteres.');
     }
-    setCurrentStep((s) => Math.min(s + 1, STEPS.length - 1));
+    setStep((current) => Math.min(current + 1, STEPS.length - 1));
   };
 
-  const handleBack = () => {
-    setError(null);
-    setCurrentStep((s) => Math.max(s - 1, 0));
-  };
-
-  const handleFinish = async () => {
+  const finish = async () => {
+    setSaving(true); setError('');
     try {
-      setSaving(true);
-      setError(null);
-
-      // Salva grupos/setores via API real
-      const deptNames = data.departments.length > 0
-        ? data.departments
-        : ['Geral'];
-
-      for (const dept of deptNames) {
-        try {
-          await post('/groups', { name: dept });
-        } catch {
-          // Ignora se já existir
-        }
-      }
-
-      // Salva contexto no meta da conta
-      await post('/meta/account', {
-        onboardingContext: {
-          sector: data.sector,
-          size: data.size,
-          establishmentName: data.establishmentName,
-          city: data.city,
-          state: data.state,
-          cnae: data.cnae,
-          totalWorkers: data.totalWorkers ? parseInt(data.totalWorkers) : undefined,
-          activities: data.activities,
-          shiftTypes: data.shiftTypes,
-          hasNightShift: data.hasNightShift,
-          hasIntensiveSchedule: data.hasIntensiveSchedule,
-          hasExistingPGR: data.hasExistingPGR,
-          completedAt: new Date().toISOString(),
-        },
-      });
-
+      await post('/onboarding', { companyName: companyName.trim(), cnpj, context, groups: groups.length ? groups : ['Geral'] });
       onComplete();
-    } catch (err: any) {
-      setError(err?.message || 'Erro ao salvar configuração. Tente novamente.');
-    } finally {
-      setSaving(false);
-    }
+    } catch (cause: any) {
+      setError(cause?.message || 'Não foi possível salvar o cadastro. Confira os dados e tente novamente.');
+    } finally { setSaving(false); }
   };
 
-  const stepContent: Record<string, React.ReactNode> = {
-    company: (
-      <div className="space-y-5">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="md:col-span-2">
-            <label className="label text-xs font-semibold block mb-1">Nome da Empresa / Organização *</label>
-            <input
-              type="text"
-              className="input w-full"
-              placeholder="Razão social ou nome fantasia"
-              value={data.companyName}
-              onChange={(e) => update('companyName', e.target.value)}
-              autoFocus
-            />
-          </div>
-
-          <div>
-            <label className="label text-xs font-semibold block mb-1">CNPJ</label>
-            <input
-              type="text"
-              className="input w-full"
-              placeholder="00.000.000/0001-00"
-              value={data.cnpj}
-              onChange={(e) => update('cnpj', e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label className="label text-xs font-semibold block mb-1">Porte da Empresa</label>
-            <select
-              className="input w-full"
-              value={data.size}
-              onChange={(e) => update('size', e.target.value)}
-            >
-              <option value="">Selecione o porte</option>
-              <option value="pequena">Microempresa / Pequena (até 99 colaboradores)</option>
-              <option value="media">Média (100 a 499 colaboradores)</option>
-              <option value="grande">Grande (500 ou mais colaboradores)</option>
-            </select>
-          </div>
-
-          <div className="md:col-span-2">
-            <label className="label text-xs font-semibold block mb-2">Setor de Atuação</label>
-            <div className="flex flex-wrap gap-2">
-              {SECTORS.map((s) => (
-                <button
-                  type="button"
-                  key={s}
-                  className={`btn btn-xs ${data.sector === s ? 'btn-primary' : 'btn-secondary'}`}
-                  onClick={() => update('sector', s)}
-                >
-                  {data.sector === s && <i className="fa-solid fa-check mr-1 text-[10px]" aria-hidden="true" />}
-                  {s}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="md:col-span-2">
-            <label className="flex items-center gap-2 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                className="w-4 h-4"
-                checked={data.hasExistingPGR}
-                onChange={(e) => update('hasExistingPGR', e.target.checked)}
-              />
-              <span className="text-xs font-medium">A organização já possui PGR estruturado</span>
-            </label>
-          </div>
-        </div>
-      </div>
-    ),
-
-    establishment: (
-      <div className="space-y-5">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="md:col-span-2">
-            <label className="label text-xs font-semibold block mb-1">Nome do Estabelecimento Principal *</label>
-            <input
-              type="text"
-              className="input w-full"
-              placeholder="Ex: Matriz São Paulo / Filial Campinas"
-              value={data.establishmentName}
-              onChange={(e) => update('establishmentName', e.target.value)}
-            />
-          </div>
-
-          <div className="md:col-span-2">
-            <label className="label text-xs font-semibold block mb-1">Endereço</label>
-            <input
-              type="text"
-              className="input w-full"
-              placeholder="Rua, número, bairro"
-              value={data.address}
-              onChange={(e) => update('address', e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label className="label text-xs font-semibold block mb-1">Cidade</label>
-            <input
-              type="text"
-              className="input w-full"
-              placeholder="Ex: São Paulo"
-              value={data.city}
-              onChange={(e) => update('city', e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label className="label text-xs font-semibold block mb-1">Estado (UF)</label>
-            <input
-              type="text"
-              className="input w-full"
-              placeholder="Ex: SP"
-              maxLength={2}
-              value={data.state}
-              onChange={(e) => update('state', e.target.value.toUpperCase())}
-            />
-          </div>
-
-          <div>
-            <label className="label text-xs font-semibold block mb-1">CNAE Principal</label>
-            <input
-              type="text"
-              className="input w-full"
-              placeholder="Ex: 7020-4/00"
-              value={data.cnae}
-              onChange={(e) => update('cnae', e.target.value)}
-            />
-            <p className="text-[11px] color-text-muted mt-1">Ramo de atividade econômica principal</p>
-          </div>
-
-          <div>
-            <label className="label text-xs font-semibold block mb-1">Total de Trabalhadores no Local</label>
-            <input
-              type="number"
-              className="input w-full"
-              placeholder="Ex: 150"
-              min={1}
-              value={data.totalWorkers}
-              onChange={(e) => update('totalWorkers', e.target.value)}
-            />
-          </div>
-        </div>
-      </div>
-    ),
-
-    structure: (
-      <div className="space-y-5">
-        {/* Setores / Departamentos */}
-        <div>
-          <label className="label text-xs font-semibold block mb-1">Setores / Departamentos da Empresa</label>
-          <p className="text-[11px] color-text-muted mb-2">
-            Departamentos para segmentação dos resultados. Setores com menos de 5 respostas são consolidados para preservar o anonimato.
-          </p>
-          <div className="flex gap-2 mb-3">
-            <input
-              type="text"
-              className="input flex-1 text-xs"
-              placeholder="Ex: Financeiro, Produção, Comercial..."
-              value={data.newDepartment}
-              onChange={(e) => update('newDepartment', e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addDepartment())}
-            />
-            <button type="button" className="btn btn-primary btn-sm" onClick={addDepartment}>
-              <i className="fa-solid fa-plus" aria-hidden="true" /> Adicionar
-            </button>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {data.departments.map((dept) => (
-              <span key={dept} className="badge badge-primary text-xs flex items-center gap-1 pl-2 pr-1 py-1">
-                {dept}
-                <button
-                  type="button"
-                  className="ml-1 hover:text-white opacity-70 hover:opacity-100"
-                  onClick={() => removeDepartment(dept)}
-                >
-                  <i className="fa-solid fa-xmark text-[9px]" aria-hidden="true" />
-                </button>
-              </span>
-            ))}
-            {data.departments.length === 0 && (
-              <span className="text-[11px] color-text-muted">Nenhum setor adicionado — será criado um grupo "Geral" por padrão</span>
-            )}
-          </div>
-        </div>
-
-        {/* Processos / Atividades */}
-        <div>
-          <label className="label text-xs font-semibold block mb-1">Principais Processos & Atividades de Trabalho</label>
-          <div className="flex gap-2 mb-3">
-            <input
-              type="text"
-              className="input flex-1 text-xs"
-              placeholder="Ex: Atendimento ao cliente, Operação de máquinas, Análise de dados..."
-              value={data.newActivity}
-              onChange={(e) => update('newActivity', e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addActivity())}
-            />
-            <button type="button" className="btn btn-primary btn-sm" onClick={addActivity}>
-              <i className="fa-solid fa-plus" aria-hidden="true" /> Adicionar
-            </button>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {data.activities.map((act) => (
-              <span key={act} className="badge badge-neutral text-xs flex items-center gap-1 pl-2 pr-1 py-1">
-                {act}
-                <button
-                  type="button"
-                  className="ml-1 opacity-60 hover:opacity-100"
-                  onClick={() => removeActivity(act)}
-                >
-                  <i className="fa-solid fa-xmark text-[9px]" aria-hidden="true" />
-                </button>
-              </span>
-            ))}
-          </div>
-        </div>
-
-        {/* Jornadas e Turnos */}
-        <div>
-          <label className="label text-xs font-semibold block mb-2">Tipos de Jornada & Turno Predominantes</label>
-          <div className="flex flex-wrap gap-2">
-            {SHIFT_TYPES.map((shift) => (
-              <button
-                type="button"
-                key={shift.value}
-                className={`btn btn-xs ${data.shiftTypes.includes(shift.value) ? 'btn-primary' : 'btn-secondary'}`}
-                onClick={() => toggleShift(shift.value)}
-              >
-                {data.shiftTypes.includes(shift.value) && <i className="fa-solid fa-check mr-1 text-[10px]" aria-hidden="true" />}
-                {shift.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Características da Rotina */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <label className="flex items-start gap-2 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              className="w-4 h-4 mt-0.5"
-              checked={data.hasNightShift}
-              onChange={(e) => update('hasNightShift', e.target.checked)}
-            />
-            <span className="text-xs">
-              <strong className="block">Trabalho noturno habitual</strong>
-              <span className="color-text-muted">Turnos noturnos requerem atenção a pausas e fadiga</span>
-            </span>
-          </label>
-          <label className="flex items-start gap-2 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              className="w-4 h-4 mt-0.5"
-              checked={data.hasIntensiveSchedule}
-              onChange={(e) => update('hasIntensiveSchedule', e.target.checked)}
-            />
-            <span className="text-xs">
-              <strong className="block">Jornadas extensas ou sobreaviso</strong>
-              <span className="color-text-muted">Horários sob demanda, viagens frequentes ou sobrecarga</span>
-            </span>
-          </label>
-        </div>
-      </div>
-    ),
-
-    review: (
-      <div className="space-y-5">
-        <div className="p-3 bg-success-subtle border border-success rounded-lg text-xs">
-          <div className="font-bold text-success mb-1">
-            <i className="fa-solid fa-circle-check mr-1" aria-hidden="true" /> Contexto organizacional configurado!
-          </div>
-          Revise os dados antes de confirmar. Você poderá atualizar este contexto sem alterar ciclos de escuta já encerrados.
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="card p-4 bg-surface border border-border space-y-2">
-            <h4 className="text-xs font-bold text-primary flex items-center gap-1">
-              <i className="fa-solid fa-building" aria-hidden="true" /> Empresa
-            </h4>
-            <div className="text-xs space-y-1 color-text-secondary">
-              <p><strong>Nome:</strong> {data.companyName || '—'}</p>
-              <p><strong>CNPJ:</strong> {data.cnpj || '—'}</p>
-              <p><strong>Setor:</strong> {data.sector || '—'}</p>
-              <p><strong>Porte:</strong> {data.size || '—'}</p>
-              <p><strong>PGR existente:</strong> {data.hasExistingPGR ? 'Sim' : 'Não informado'}</p>
-            </div>
-          </div>
-
-          <div className="card p-4 bg-surface border border-border space-y-2">
-            <h4 className="text-xs font-bold text-primary flex items-center gap-1">
-              <i className="fa-solid fa-map-location-dot" aria-hidden="true" /> Estabelecimento
-            </h4>
-            <div className="text-xs space-y-1 color-text-secondary">
-              <p><strong>Nome:</strong> {data.establishmentName || '—'}</p>
-              <p><strong>Local:</strong> {[data.city, data.state].filter(Boolean).join(' - ') || '—'}</p>
-              <p><strong>CNAE:</strong> {data.cnae || '—'}</p>
-              <p><strong>Trabalhadores:</strong> {data.totalWorkers || '—'}</p>
-            </div>
-          </div>
-
-          <div className="card p-4 bg-surface border border-border space-y-2">
-            <h4 className="text-xs font-bold text-primary flex items-center gap-1">
-              <i className="fa-solid fa-layer-group" aria-hidden="true" /> Setores ({data.departments.length || 1})
-            </h4>
-            <div className="flex flex-wrap gap-1">
-              {data.departments.length > 0
-                ? data.departments.map((d) => (
-                    <span key={d} className="badge badge-primary text-[10px]">{d}</span>
-                  ))
-                : <span className="badge badge-neutral text-[10px]">Geral (padrão)</span>}
-            </div>
-          </div>
-
-          <div className="card p-4 bg-surface border border-border space-y-2">
-            <h4 className="text-xs font-bold text-primary flex items-center gap-1">
-              <i className="fa-solid fa-gear" aria-hidden="true" /> Jornadas & Riscos
-            </h4>
-            <div className="text-xs color-text-secondary space-y-1">
-              <div className="flex flex-wrap gap-1">
-                {data.shiftTypes.length > 0
-                  ? data.shiftTypes.map((s) => (
-                      <span key={s} className="badge badge-neutral text-[10px]">{s}</span>
-                    ))
-                  : <span className="color-text-muted">Não informado</span>}
-              </div>
-              {data.hasNightShift && <p className="text-warning font-medium">⚠ Trabalho noturno habitual</p>}
-              {data.hasIntensiveSchedule && <p className="text-warning font-medium">⚠ Jornadas extensas / prontidão</p>}
-            </div>
-          </div>
-        </div>
-      </div>
-    ),
-  };
+  const choice = (label: string, selected: boolean, onClick: () => void) => (
+    <button key={label} type="button" className={`btn btn-sm ${selected ? 'btn-primary' : 'btn-secondary'}`} onClick={onClick} aria-pressed={selected}>
+      {selected && <i className="fa-solid fa-check mr-1" aria-hidden="true" />}{label}
+    </button>
+  );
 
   return (
-    <div className="min-h-screen bg-surface-subtle flex items-start justify-center px-4 py-8">
-      <div className="w-full max-w-3xl space-y-6">
-        {/* Header */}
-        <div className="text-center">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-primary text-white text-2xl mb-3 shadow-lg">
-            <i className="fa-solid fa-scale-balanced" aria-hidden="true" />
-          </div>
-          <h1 className="text-2xl font-extrabold text-primary">Configuração Inicial</h1>
-          <p className="text-sm color-text-secondary text-center max-w-md mx-auto">
-            Cadastre as informações da organização para personalizar as escutas e diagnósticos.
-          </p>
-        </div>
+    <main className="min-h-screen bg-surface-subtle flex items-center justify-center px-4 py-8">
+      <section className="w-full max-w-2xl space-y-6" aria-labelledby="onboarding-title">
+        <header className="text-center">
+          <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-primary text-white text-xl mb-3"><i className="fa-solid fa-scale-balanced" aria-hidden="true" /></div>
+          <h1 id="onboarding-title" className="text-2xl font-bold color-text-primary tracking-tight m-0">Conheça sua empresa</h1>
+          <p className="text-sm color-text-secondary mt-2">Estas informações dão contexto às pesquisas e ajudam a interpretar os resultados.</p>
+        </header>
 
-        {/* Progress de Etapas */}
-        <div className="flex items-center gap-0">
-          {STEPS.map((step, idx) => (
-            <React.Fragment key={step.id}>
-              <div className="flex flex-col items-center flex-1">
-                <div
-                  className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold border-2 transition-all ${
-                    idx < currentStep
-                      ? 'bg-success border-success text-white'
-                      : idx === currentStep
-                      ? 'bg-primary border-primary text-white'
-                      : 'bg-surface border-border color-text-muted'
-                  }`}
-                >
-                  {idx < currentStep ? (
-                    <i className="fa-solid fa-check text-xs" aria-hidden="true" />
-                  ) : (
-                    idx + 1
-                  )}
-                </div>
-                <span
-                  className={`text-[10px] mt-1 text-center max-w-[80px] leading-tight ${
-                    idx === currentStep ? 'font-bold text-primary' : 'color-text-muted'
-                  }`}
-                >
-                  {step.title}
-                </span>
-              </div>
-              {idx < STEPS.length - 1 && (
-                <div
-                  className={`flex-1 h-0.5 mb-5 transition-colors ${
-                    idx < currentStep ? 'bg-success' : 'bg-border'
-                  }`}
-                />
-              )}
-            </React.Fragment>
-          ))}
-        </div>
+        <nav aria-label="Etapas do cadastro" className="flex items-center gap-2">
+          {STEPS.map((item, index) => <React.Fragment key={item.title}>
+            <button type="button" onClick={() => index < step && setStep(index)} className={`w-8 h-8 shrink-0 rounded-full border flex items-center justify-center leading-none text-xs font-semibold transition-colors ${index <= step ? 'bg-primary border-primary text-white' : 'bg-surface border-border color-text-muted'}`} aria-label={`${index + 1}. ${item.title}`} aria-current={index === step ? 'step' : undefined}>
+              {index < step ? <i className="fa-solid fa-check" aria-hidden="true" /> : index + 1}
+            </button>
+            {index < STEPS.length - 1 && <div className={`h-0.5 flex-1 ${index < step ? 'bg-primary' : 'bg-border'}`} />}
+          </React.Fragment>)}
+        </nav>
 
-        {/* Card da Etapa */}
-        <div className="card p-6 bg-surface border border-border shadow-sm">
-          <div className="flex items-center gap-3 mb-5 pb-3 border-b border-border">
-            <div className="w-10 h-10 rounded-xl bg-primary-subtle flex items-center justify-center text-primary">
-              <i className={`fa-solid ${STEPS[currentStep].icon} text-lg`} aria-hidden="true" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-primary m-0">{STEPS[currentStep].title}</h2>
-              <p className="text-xs color-text-muted m-0">{STEPS[currentStep].description}</p>
-            </div>
-          </div>
+        <section className="card p-5 sm:p-7 bg-surface border border-border shadow-sm space-y-5" aria-live="polite">
+          <header className="flex items-center gap-3 pb-4 border-b border-border">
+            <div className="w-10 h-10 rounded-xl bg-primary-subtle flex items-center justify-center text-primary"><i className={`fa-solid ${STEPS[step].icon}`} aria-hidden="true" /></div>
+            <div><p className="text-[11px] color-text-muted m-0">ETAPA {step + 1} DE {STEPS.length}</p><h2 className="text-base font-bold color-text-primary m-0">{STEPS[step].title}</h2><p className="text-xs color-text-secondary m-0">{STEPS[step].description}</p></div>
+          </header>
+          {error && <div role="alert" className="p-3 bg-danger-subtle border border-danger rounded-lg text-sm text-danger">{error}</div>}
 
-          {error && (
-            <div className="mb-4 p-3 bg-danger-subtle border border-danger rounded-lg text-xs flex items-center gap-2 text-danger">
-              <i className="fa-solid fa-triangle-exclamation" aria-hidden="true" />
-              <span>{error}</span>
-            </div>
-          )}
+          {step === 0 && <div className="space-y-4">
+            <label className="block"><span className="label text-sm font-semibold block mb-1.5">Nome da empresa *</span><input className="input w-full" autoFocus value={companyName} onChange={(event) => setCompanyName(event.target.value)} placeholder="Ex.: Metalúrgica Horizonte" /></label>
+            <label className="block"><span className="label text-sm font-semibold block mb-1.5">CNPJ <span className="font-normal color-text-muted">(opcional)</span></span><input className="input w-full" autoCapitalize="characters" value={cnpj} onChange={(event) => setCnpj(event.target.value)} placeholder="00.000.000/0001-00 ou alfanumérico" /></label>
+            <p className="text-xs color-text-muted m-0">O CNPJ serve para identificar a empresa. Ele não aparece nos relatórios das pesquisas.</p>
+          </div>}
 
-          {stepContent[STEPS[currentStep].id]}
-        </div>
+          {step === 1 && <div className="space-y-5">
+            <fieldset><legend className="label text-sm font-semibold mb-2">Ramo de atuação *</legend><div className="flex flex-wrap gap-2">{SECTORS.map((item) => choice(item, context.sector === item, () => update('sector', item)))}</div></fieldset>
+            <label className="block"><span className="label text-sm font-semibold block mb-1.5">O que a empresa faz no dia a dia? *</span><textarea className="input w-full min-h-24" maxLength={2000} value={context.mainActivity} onChange={(event) => update('mainActivity', event.target.value)} placeholder="Descreva os principais serviços, produtos ou atividades das equipes." /><span className="text-xs color-text-muted">{context.mainActivity.length}/2000 · mínimo 20 caracteres</span></label>
+            <fieldset><legend className="label text-sm font-semibold mb-2">Pessoas que trabalham na empresa *</legend><div className="flex flex-wrap gap-2">{RANGES.map(([value, label]) => choice(label, context.employeeRange === value, () => update('employeeRange', value)))}</div></fieldset>
+          </div>}
 
-        {/* Navegação */}
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            {onSkip && currentStep === 0 && (
-              <button type="button" className="btn btn-ghost btn-sm text-xs color-text-muted" onClick={onSkip}>
-                Configurar depois
-              </button>
-            )}
-            {currentStep > 0 && (
-              <button type="button" className="btn btn-secondary btn-sm" onClick={handleBack}>
-                <i className="fa-solid fa-arrow-left mr-1" aria-hidden="true" /> Voltar
-              </button>
-            )}
-          </div>
+          {step === 2 && <div className="space-y-5">
+            <label className="block"><span className="label text-sm font-semibold block mb-1.5">Como o trabalho é organizado?</span><select className="input w-full" value={context.workModel} onChange={(event) => update('workModel', event.target.value)}><option value="">Selecione, se souber</option>{['Presencial', 'Híbrido', 'Remoto', 'Operação externa', 'Misto entre equipes'].map((item) => <option key={item}>{item}</option>)}</select></label>
+            <fieldset><legend className="label text-sm font-semibold mb-2">Horários e turnos</legend><div className="flex flex-wrap gap-2">{SHIFT_OPTIONS.map((item) => choice(item, context.shifts.includes(item), () => toggle('shifts', item)))}</div></fieldset>
+            <label className="block"><span className="label text-sm font-semibold block mb-1.5">Há épocas de maior movimento?</span><textarea className="input w-full min-h-20" maxLength={2000} value={context.seasonality} onChange={(event) => update('seasonality', event.target.value)} placeholder="Ex.: datas comerciais, safra, fechamento mensal. Se não houver, deixe em branco." /><span className="text-xs color-text-muted">{context.seasonality.length}/2000</span></label>
+            <label className="block"><span className="label text-sm font-semibold block mb-1.5">Mudanças recentes no trabalho</span><textarea className="input w-full min-h-20" maxLength={2000} value={context.recentChanges} onChange={(event) => update('recentChanges', event.target.value)} placeholder="Ex.: mudança de liderança, equipe, processo ou horário. Campo opcional." /><span className="text-xs color-text-muted">{context.recentChanges.length}/2000</span></label>
+            <fieldset><legend className="label text-sm font-semibold mb-2">Práticas que já existem</legend><div className="flex flex-wrap gap-2">{PRACTICES.map((item) => choice(item, context.preventionPractices.includes(item), () => toggle('preventionPractices', item)))}</div></fieldset>
+          </div>}
 
-          <div>
-            {currentStep < STEPS.length - 1 ? (
-              <button type="button" className="btn btn-primary btn-sm" onClick={handleNext}>
-                Avançar <i className="fa-solid fa-arrow-right ml-1" aria-hidden="true" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm font-bold"
-                onClick={handleFinish}
-                disabled={saving}
-              >
-                {saving ? (
-                  <>
-                    <i className="fa-solid fa-spinner fa-spin mr-1" aria-hidden="true" /> Salvando...
-                  </>
-                ) : (
-                  <>
-                    <i className="fa-solid fa-circle-check mr-1" aria-hidden="true" /> Confirmar & Iniciar Plataforma
-                  </>
-                )}
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
+          {step === 3 && <div className="space-y-4">
+            <p className="text-sm color-text-secondary m-0">Separe pessoas que fazem trabalhos parecidos. Isso ajuda a comparar resultados com contexto justo. Os relatórios exigem pelo menos 5 respostas por recorte.</p>
+            <div className="flex gap-2"><input className="input flex-1" value={newGroup} onChange={(event) => setNewGroup(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && (event.preventDefault(), addGroup())} placeholder="Ex.: Atendimento, Produção, Motoristas" aria-label="Nome do setor ou grupo" /><button type="button" className="btn btn-secondary" onClick={addGroup}><i className="fa-solid fa-plus mr-1" aria-hidden="true" />Adicionar</button></div>
+            {groups.length > 0 ? <ul className="flex flex-wrap gap-2 p-0 m-0 list-none">{groups.map((name) => <li key={name}><span className="badge badge-primary">{name}</span><button type="button" className="btn btn-ghost btn-xs ml-1" onClick={() => setGroups((current) => current.filter((group) => group !== name))} aria-label={`Remover ${name}`}><i className="fa-solid fa-xmark" aria-hidden="true" /></button></li>)}</ul> : <div className="p-4 rounded-lg border border-border bg-surface-subtle text-sm color-text-secondary">Sem grupos agora? Um grupo “Geral” será criado. Você pode organizar equipes depois.</div>}
+          </div>}
+
+          {step === 4 && <div className="space-y-4">
+            <div className="rounded-xl border border-border p-4"><p className="font-semibold color-text-primary m-0">{companyName}</p><p className="text-sm color-text-secondary mt-1 mb-0">{context.sector} · {RANGES.find(([value]) => value === context.employeeRange)?.[1]}</p><p className="text-sm color-text-primary mt-3 mb-0">{context.mainActivity}</p></div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><div className="rounded-xl border border-border p-4"><p className="text-xs font-semibold color-text-muted uppercase m-0">Rotina</p><p className="text-sm color-text-primary mt-2 mb-0">{[context.workModel, ...context.shifts].filter(Boolean).join(' · ') || 'Sem detalhes informados'}</p></div><div className="rounded-xl border border-border p-4"><p className="text-xs font-semibold color-text-muted uppercase m-0">Grupos iniciais</p><p className="text-sm color-text-primary mt-2 mb-0">{groups.join(', ') || 'Geral'}</p></div></div>
+            <p className="text-xs color-text-muted m-0">O contexto ajuda a interpretar as respostas. Ele não altera as perguntas nem identifica colaboradores nos resultados.</p>
+          </div>}
+        </section>
+
+        <footer className="flex items-center justify-between gap-3">
+          <div>{step === 0 && onSkip && <button type="button" className="btn btn-ghost btn-sm color-text-muted" onClick={onSkip}>Preencher depois</button>}{step > 0 && <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setError(''); setStep((current) => current - 1); }}><i className="fa-solid fa-arrow-left mr-1" aria-hidden="true" />Voltar</button>}</div>
+          {step < STEPS.length - 1 ? <button type="button" className="btn btn-primary" onClick={next}>Continuar <i className="fa-solid fa-arrow-right ml-1" aria-hidden="true" /></button> : <button type="button" className="btn btn-primary" onClick={finish} disabled={saving}>{saving ? <><i className="fa-solid fa-spinner fa-spin mr-1" aria-hidden="true" />Salvando empresa…</> : <>Salvar e continuar <i className="fa-solid fa-check ml-1" aria-hidden="true" /></>}</button>}
+        </footer>
+      </section>
+    </main>
   );
 };

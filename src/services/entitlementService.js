@@ -40,13 +40,20 @@ function limit(accountId, resource, added = 1) {
       .filter(
         (row) => (row.organizationId || row.id) === accountId && !row.disabled,
       ).length;
+  else if (resource === "organizations")
+    used = Math.max(
+      1,
+      storage
+        .read("organizations")
+        .filter((row) => row.ownerAccountId === accountId && !row.disabled).length,
+    );
   else
     used = storage
       .read(resource)
       .filter((row) => row.accountId === accountId && !row.isDefault).length;
   if (used + added > plan[resource])
     throw new DomainError(
-      `Limite do plano: ${plan[resource]} ${resource === "members" ? "pessoas" : resource === "groups" ? "grupos personalizados" : "usuários"}.`,
+      `Limite do plano: ${plan[resource]} ${resource === "members" ? "pessoas" : resource === "groups" ? "grupos personalizados" : resource === "organizations" ? "empresas" : "usuários"}.`,
       402,
     );
 }
@@ -61,15 +68,18 @@ function check(req) {
     req.path === "/dossier"
   )
     return;
-  if (!entitlement(req.account.id).plan)
+  const billingAccountId = req.account.billingAccountId || req.account.id;
+  if (!entitlement(billingAccountId).plan)
     throw new DomainError(
       "Assinatura sem período pago ativo. Seus dados continuam disponíveis para consulta e exportação.",
       402,
     );
+  if (req.method === "POST" && req.path === "/organizations")
+    limit(billingAccountId, "organizations");
   if (req.method === "POST" && req.path === "/members")
-    limit(req.account.id, "members");
+    limit(billingAccountId, "members");
   if (req.method === "POST" && req.path === "/groups")
-    limit(req.account.id, "groups");
+    limit(billingAccountId, "groups");
 }
 module.exports = {
   entitlement,

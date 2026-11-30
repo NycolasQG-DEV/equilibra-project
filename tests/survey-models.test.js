@@ -45,7 +45,7 @@ test('modelos web: escolha, snapshot, respostas, publicação e proteção de ca
     for(let i=0;i<5;i++) assert.equal((await call('/members','POST',{name:`Pessoa ${i}`,email:`p${i}@example.test`})).status,201);
     const group=(await call('/groups')).body.find(row=>row.isDefault);
     const meta=(await call('/meta')).body;
-    assert.equal(meta.templates.length,10);
+    assert.equal(meta.templates.length,1);
     assert.ok(meta.references.every(row=>!row.available));
     assert.ok(!meta.models.includes('COPSOQ II / III'));
     const fields={title:'Pesquisa web',cycle:'Teste',groupIds:[group.id],endsAt:new Date(Date.now()+86400000).toISOString()};
@@ -64,7 +64,7 @@ test('modelos web: escolha, snapshot, respostas, publicação e proteção de ca
       assert.equal(publicSurvey.body.memberIds,undefined);
       assert.equal((await call(`/respond/${draft.body.id}`,'POST',{answers:{}},false)).status,400);
       const answers=Object.fromEntries(template.factors.map(([key])=>[key,4]));
-      if(template.id==='equilibra-medidas') {
+      if(template.id===TEMPLATES[0].id) {
         for(const link of opened.body.links.slice(0,4)) assert.equal((await call(`/respond/${link.token}`,'POST',{answers},false)).status,201);
         const raced=await Promise.all(Array.from({length:6},()=>call(`/respond/${draft.body.id}`,'POST',{answers},false)));
         assert.equal(raced.filter(r=>r.status===201).length,1);

@@ -40,6 +40,19 @@ function validateAssessment(input, report) {
     throw new DomainError(
       "Registre contexto e decisão para concluir a avaliação.",
     );
+  const severity = input.severity != null ? Math.min(5, Math.max(1, Number(input.severity))) : null;
+  const probability = input.probability != null ? Math.min(5, Math.max(1, Number(input.probability))) : null;
+  const computedScore = severity && probability ? severity * probability : null;
+  const riskScore = input.riskScore != null ? Number(input.riskScore) : computedScore;
+  const computedLevel = riskScore == null
+    ? null
+    : riskScore <= 4
+      ? 'baixo'
+      : riskScore <= 9
+        ? 'moderado'
+        : riskScore <= 15
+          ? 'alto'
+          : 'critico';
   return {
     reportId: report.id,
     factor: input.factor,
@@ -54,10 +67,10 @@ function validateAssessment(input, report) {
       "Prioridade técnica",
     ),
     // Campos da matriz 5×5 (severidade × probabilidade)
-    severity: input.severity != null ? Number(input.severity) : null,
-    probability: input.probability != null ? Number(input.probability) : null,
-    riskScore: input.riskScore != null ? Number(input.riskScore) : null,
-    riskLevel: text(input.riskLevel, 50) || null,
+    severity,
+    probability,
+    riskScore,
+    riskLevel: text(input.riskLevel, 50) || computedLevel,
     // Campos de caracterização do perigo
     groupExposed: text(input.groupExposed, 300) || null,
     hazard: text(input.hazard, 300) || null,

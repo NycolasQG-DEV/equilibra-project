@@ -2,7 +2,6 @@ const crypto = require('node:crypto');
 const storage = require('../config/equilibraStorage');
 const { snapshotInstrument, surveyInstrument, instrumentForModel } = require('../domain/instruments');
 const { aggregate, summarizeDistribution } = require('../domain/analysis');
-const { dispatchSurveyViaWhatsApp } = require('./whatsappSurveyService');
 const { dispatchSurveyViaEmail } = require('./emailService');
 
 const MIN_RESULTS = 5;
@@ -122,7 +121,7 @@ function openSurvey({ surveyId, accountId, baseUrl = '', channel = null }) {
   survey.segments = segmentsSnapshot;
   survey.participationTarget = survey.participationTarget || 0.70;
   survey.instrument = instrument;
-  survey.collectionChannel = (channel === 'whatsapp' || survey.collectionChannel === 'whatsapp') ? 'whatsapp' : 'web';
+  survey.collectionChannel = 'web';
   survey.audienceFingerprint = hash([...freshMemberIds].sort().join(':'));
   survey.groupNamesSnapshot = surveyGroups.map((g) => g.name);
 
@@ -134,23 +133,15 @@ function openSurvey({ surveyId, accountId, baseUrl = '', channel = null }) {
     surveys
   });
 
-  let dispatchPromise = null;
-  // Dispatch via WhatsApp se o canal foi configurado
-  if (survey.collectionChannel === 'whatsapp') {
-    dispatchPromise = dispatchSurveyViaWhatsApp(survey, links).catch((err) => {
-      console.error('[WA-LIFECYCLE] Erro no despacho WhatsApp:', err.message);
-    });
-  } else {
-    // Opção padrão do Equilibra (Web): envia convites por e-mail para quem tem e-mail cadastrado
-    dispatchPromise = dispatchSurveyViaEmail(survey, links).then((result) => {
-      if (result.dispatched > 0 || result.skipped > 0 || result.errors > 0) {
-        console.log(`[EMAIL-LIFECYCLE] Ciclo aberto: ${result.dispatched} e-mails enviados, ${result.skipped} sem e-mail cadastrado, ${result.errors} falhas.`);
-      }
-      return result;
-    }).catch((err) => {
-      console.error('[EMAIL-LIFECYCLE] Erro no envio de e-mails:', err.message);
-    });
-  }
+  // Opção padrão do Equilibra (Web): envia convites por e-mail para quem tem e-mail cadastrado
+  const dispatchPromise = dispatchSurveyViaEmail(survey, links).then((result) => {
+    if (result.dispatched > 0 || result.skipped > 0 || result.errors > 0) {
+      console.log(`[EMAIL-LIFECYCLE] Ciclo aberto: ${result.dispatched} e-mails enviados, ${result.skipped} sem e-mail cadastrado, ${result.errors} falhas.`);
+    }
+    return result;
+  }).catch((err) => {
+    console.error('[EMAIL-LIFECYCLE] Erro no envio de e-mails:', err.message);
+  });
 
   return {
     ok: true,

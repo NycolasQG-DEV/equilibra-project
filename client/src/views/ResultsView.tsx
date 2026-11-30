@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { get, post } from '../core/api';
+import { GuidedEmptyState } from '../components/GuidedEmptyState';
 
 interface FactorMetric {
   key: string;
@@ -58,13 +59,18 @@ interface ReportItem {
 
 interface ResultsViewProps {
   initialReportId?: string | null;
+  selectedReportId?: string | null;
   onNavigateToActions?: () => void;
+  onNavigateToSurveys?: () => void;
 }
 
 export const ResultsView: React.FC<ResultsViewProps> = ({
   initialReportId,
+  selectedReportId,
   onNavigateToActions,
+  onNavigateToSurveys,
 }) => {
+  const targetReportId = selectedReportId ?? initialReportId;
   const [reports, setReports] = useState<ReportItem[]>([]);
   const [selectedReport, setSelectedReport] = useState<ReportItem | null>(null);
   const [loading, setLoading] = useState(true);
@@ -80,7 +86,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         if (Array.isArray(data)) {
           setReports(data);
           if (data.length > 0) {
-            const initial = initialReportId ? data.find((r) => r.id === initialReportId || r.surveyId === initialReportId) : data[0];
+            const initial = targetReportId ? data.find((r) => r.id === targetReportId || r.surveyId === targetReportId) : data[0];
             setSelectedReport(initial || data[0]);
           }
         }
@@ -92,7 +98,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
     }
 
     loadReports();
-  }, [initialReportId]);
+  }, [targetReportId]);
 
   const handleAdoptProposal = async (hypo: any) => {
     try {
@@ -136,11 +142,21 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-border">
+      <div className="page-header">
         <div>
-          <h1 className="text-2xl font-bold text-primary">Diagnóstico & Relatórios de Escuta</h1>
-          <p className="text-xs color-text-secondary">
-            Resultados consolidados das escutas e indicadores psicossociais por setor.
+          {targetReportId && onNavigateToSurveys && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs mb-1.5"
+              style={{ paddingLeft: 0, color: 'var(--color-text-muted)' }}
+              onClick={onNavigateToSurveys}
+            >
+              <i className="fa-solid fa-arrow-left mr-1.5" aria-hidden="true" /> Voltar para Pesquisas
+            </button>
+          )}
+          <h1 className="page-title">Resultados</h1>
+          <p className="page-subtitle">
+            Relatórios consolidados por ciclo e setor.
           </p>
         </div>
 
@@ -186,13 +202,17 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       )}
 
       {reports.length === 0 ? (
-        <div className="card p-12 text-center bg-surface">
-          <i className="fa-solid fa-chart-pie text-4xl color-text-muted mb-3" aria-hidden="true" />
-          <h3 className="font-semibold text-base mb-1">Nenhum ciclo de escuta encerrado ainda</h3>
-          <p className="text-xs color-text-secondary max-w-md mx-auto mb-4">
-            Os relatórios diagnósticos são gerados automaticamente após o encerramento do período de coleta ou quando o quórum amostral for atingido.
-          </p>
-        </div>
+        <GuidedEmptyState
+          icon="fa-chart-pie"
+          title="Nenhum diagnóstico consolidado ainda"
+          description="Os relatórios com semáforo por dimensão e hipóteses técnicas são gerados automaticamente ao encerrar um ciclo de pesquisa."
+          hint="Abra uma coleta, atinja o quórum mínimo (≥ 5 respostas) e encerre o ciclo para gerar o diagnóstico."
+          primaryAction={
+            onNavigateToSurveys
+              ? { label: 'Ir para Pesquisas', icon: 'fa-clipboard-list', onClick: onNavigateToSurveys }
+              : undefined
+          }
+        />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
           {/* Seletor Lateral de Ciclos */}
@@ -230,8 +250,8 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4 pb-3 border-b border-border">
                   <div>
                     <span className="badge badge-primary text-xs mb-1">{selectedReport.cycle}</span>
-                    <h2 className="text-lg font-bold text-primary">{selectedReport.title}</h2>
-                    <p className="text-xs color-text-muted">
+                    <h2 className="section-title">{selectedReport.title}</h2>
+                    <p className="section-desc">
                       Modelo: {selectedReport.model} · Consolidado em: {new Date(selectedReport.closedAt || selectedReport.generatedAt || Date.now()).toLocaleDateString('pt-BR')}
                     </p>
                   </div>
@@ -254,8 +274,8 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
 
               {/* Fatores Avaliados & Escores Médios */}
               <div className="card p-5 bg-surface border border-border">
-                <h3 className="text-sm font-bold text-primary mb-3 flex items-center gap-2">
-                  <i className="fa-solid fa-chart-column" aria-hidden="true" />
+                <h3 className="section-title mb-3 flex items-center gap-2">
+                  <i className="fa-solid fa-chart-column text-primary" aria-hidden="true" />
                   Escores por Fator Psicossocial
                 </h3>
                 <p className="text-xs color-text-secondary mb-4">
@@ -298,8 +318,8 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
 
               {/* Camada 3 & 4: Hipóteses para Investigação Técnica & Propostas */}
               <div className="card p-5 bg-surface border border-border">
-                <h3 className="text-sm font-bold text-primary mb-2 flex items-center gap-2">
-                  <i className="fa-solid fa-lightbulb" aria-hidden="true" />
+                <h3 className="section-title mb-2 flex items-center gap-2">
+                  <i className="fa-solid fa-lightbulb text-primary" aria-hidden="true" />
                   Camada 3 & 4: Hipóteses para Investigação & Propostas Preventivas
                 </h3>
                 <p className="text-xs color-text-secondary mb-4">

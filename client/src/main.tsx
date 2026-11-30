@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/index.css';
 import { Shell } from './components/Shell';
+import { AIPet } from './components/AIPet';
 import { AuthView } from './views/AuthView';
 import { TodayView } from './views/TodayView';
 import { SurveysView } from './views/SurveysView';
@@ -9,19 +10,24 @@ import { SurveyCreateModal } from './views/SurveyCreateModal';
 import { ResultsView } from './views/ResultsView';
 import { ActionsView } from './views/ActionsView';
 import { OrganizationView } from './views/OrganizationView';
+import { CompaniesView } from './views/CompaniesView';
 import { OnboardingView } from './views/OnboardingView';
 import { EvidenceCollectionView } from './views/EvidenceCollectionView';
 import { RiskAssessmentView } from './views/RiskAssessmentView';
 import { RespondView } from './views/RespondView';
+import { LandingView } from './views/LandingView';
+import { BillingView } from './views/BillingView';
 import { get, post, del } from './core/api';
 import type { Survey, Account } from '../../types';
 
 export type Route =
   | 'hoje'
+  | 'empresas'
   | 'pesquisas'
   | 'resultados'
   | 'acoes'
   | 'organizacao'
+  | 'planos'
   | 'configuracoes'
   | 'onboarding'
   | 'evidencias'
@@ -59,10 +65,12 @@ function parseUrlRoute(): { route: Route; token?: string; targetId?: string } {
   const clean = pathname.replace(/^\/+/, '').split('/')[0].toLowerCase();
   const validRoutes: Route[] = [
     'hoje',
+    'empresas',
     'pesquisas',
     'resultados',
     'acoes',
     'organizacao',
+    'planos',
     'configuracoes',
     'onboarding',
     'evidencias',
@@ -84,17 +92,32 @@ const App: React.FC = () => {
   const [selectedReportId, setSelectedReportId] = useState<string | undefined>(initialUrl.targetId);
 
   const [user, setUser] = useState<AppUser | null>(null);
+  const [unauthScreen, setUnauthScreen] = useState<'landing' | 'login' | 'register'>('landing');
+  const [organizations, setOrganizations] = useState<Array<{ id: string; name: string; cnpj?: string }>>([]);
+  const [activeOrgId, setActiveOrgId] = useState<string>(() => localStorage.getItem('equilibra_org_id') || '');
   const [authLoading, setAuthLoading] = useState(initialUrl.route !== 'responder');
   const [surveys, setSurveys] = useState<Survey[]>([]);
   const [surveyModalOpen, setSurveyModalOpen] = useState(false);
-  const [actionModalOpen, setActionModalOpen] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
+  const [hasEnteredPanel, setHasEnteredPanel] = useState(
+    () => !['empresas', 'onboarding', 'responder'].includes(initialUrl.route),
+  );
+  const [settingsTab, setSettingsTab] = useState<'account' | 'billing'>(
+    () => (new URLSearchParams(window.location.search).get('tab') === 'billing' || initialUrl.route === 'planos' ? 'billing' : 'account'),
+  );
+  const [surveyGuardToast, setSurveyGuardToast] = useState<string | null>(null);
 
   // ───── 1. Ouvir evento de navegação nativa do navegador (Popstate / Voltar / Avançar) ─────
   useEffect(() => {
     const handlePopState = () => {
       const parsed = parseUrlRoute();
+      const tabParam = new URLSearchParams(window.location.search).get('tab');
       setRoute(parsed.route);
+      if (parsed.route === 'planos' || (parsed.route === 'configuracoes' && tabParam === 'billing')) {
+        setSettingsTab('billing');
+      } else if (parsed.route === 'configuracoes') {
+        setSettingsTab('account');
+      }
       setRespondToken(parsed.token);
       setSelectedReportId(parsed.targetId);
     };
@@ -103,19 +126,57 @@ const App: React.FC = () => {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  useEffect(() => {
+    const viewport = document.querySelector<HTMLElement>('.shell-viewport');
+    if (viewport) viewport.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [route, selectedReportId]);
+
   // ───── 2. Navegador SPA com atualização real de URL ─────
   const navigateTo = useCallback((newRoute: string, targetId?: string) => {
     const r = newRoute.split('/')[0] as Route;
-    setRoute(r);
+    if (r === 'planos') {
+      setRoute('configuracoes');
+      setSettingsTab('billing');
+    } else {
+      if (r === 'configuracoes') setSettingsTab('account');
+      setRoute(r);
+    }
     setSelectedReportId(targetId);
 
-    const path = targetId ? `/${newRoute}?id=${targetId}` : `/${newRoute}`;
-    if (window.location.pathname !== path) {
+    const effectiveRoute = r === 'planos' ? 'configuracoes' : newRoute;
+    const query = r === 'planos' ? '?tab=billing' : targetId ? `?id=${targetId}` : '';
+    const path = `/${effectiveRoute}${query}`;
+    if (window.location.pathname + window.location.search !== path) {
       window.history.pushState(null, '', path);
     }
   }, []);
 
-  // ───── 3. Carregar surveys abertos ─────
+  // Guard: verifica se há colaboradores/setores antes de abrir modal de pesquisa
+  const handleOpenNewSurvey = useCallback(async () => {
+    try {
+      const [members, groups] = await Promise.all([
+        get<any[]>('/members'),
+        get<any[]>('/groups'),
+      ]);
+      const hasMembers = Array.isArray(members) && members.length > 0;
+      const hasGroups = Array.isArray(groups) && groups.some((g: any) => !g.isDefault);
+      if (!hasMembers || !hasGroups) {
+        setSurveyGuardToast(
+          !hasMembers
+            ? 'Cadastre ao menos um colaborador antes de criar uma pesquisa.'
+            : 'Crie ao menos um setor ou GHE antes de criar uma pesquisa.',
+        );
+        setTimeout(() => setSurveyGuardToast(null), 5000);
+        navigateTo('organizacao');
+        return;
+      }
+    } catch {
+      // Se falhar a verificação, deixa abrir o modal normalmente
+    }
+    setSurveyModalOpen(true);
+  }, [navigateTo]);
+
+  // ───── 3. Carregar surveys e organizações ─────
   const loadSurveys = useCallback(async () => {
     try {
       const data = await get<Survey[]>('/surveys');
@@ -125,9 +186,39 @@ const App: React.FC = () => {
     }
   }, []);
 
+  const loadOrganizations = useCallback(async () => {
+    try {
+      const orgs = await get<Array<{ id: string; name: string; cnpj?: string }>>('/organizations');
+      if (Array.isArray(orgs) && orgs.length > 0) {
+        setOrganizations(orgs);
+        const stored = localStorage.getItem('equilibra_org_id');
+        if (!stored || !orgs.some((o) => o.id === stored)) {
+          localStorage.setItem('equilibra_org_id', orgs[0].id);
+          setActiveOrgId(orgs[0].id);
+        }
+      }
+    } catch {
+      // Silencioso
+    }
+  }, []);
+
+  const handleSwitchOrg = useCallback((orgId: string) => {
+    localStorage.setItem('equilibra_org_id', orgId);
+    setActiveOrgId(orgId);
+    loadSurveys();
+  }, [loadSurveys]);
+
+  const handleSelectCompany = useCallback((orgId: string) => {
+    localStorage.setItem('equilibra_org_id', orgId);
+    setActiveOrgId(orgId);
+    setHasEnteredPanel(true);
+    loadSurveys();
+    navigateTo('hoje');
+  }, [loadSurveys, navigateTo]);
+
   // ───── 4. Verificar sessão existente ao montar (se não for rota pública de resposta) ─────
   useEffect(() => {
-    if (route === 'responder') {
+    if (initialUrl.route === 'responder') {
       setAuthLoading(false);
       return;
     }
@@ -143,12 +234,14 @@ const App: React.FC = () => {
             role: account.role,
             avatarUrl: account.avatarUrl || null,
           });
-          await loadSurveys();
+          await Promise.all([loadSurveys(), loadOrganizations()]);
 
           try {
             const hasOnboarding = (account as any).onboardingContext || sessionStorage.getItem('equilibra_onboarding_skipped') === 'true';
             if (!hasOnboarding) {
               setNeedsOnboarding(true);
+            } else if (window.location.pathname === '/' || window.location.pathname === '') {
+              navigateTo('empresas');
             }
           } catch {
             // Ignora
@@ -162,7 +255,7 @@ const App: React.FC = () => {
     }
 
     checkSession();
-  }, [route, loadSurveys]);
+  }, [initialUrl.route, loadSurveys, loadOrganizations]);
 
   // ───── 5. Handler de Login ─────
   const handleLogin = useCallback(
@@ -175,6 +268,8 @@ const App: React.FC = () => {
         avatarUrl: account.avatarUrl || null,
       });
 
+      await loadOrganizations();
+
       try {
         const hasOnboarding = (account as any).onboardingContext || sessionStorage.getItem('equilibra_onboarding_skipped') === 'true';
         if (!hasOnboarding) {
@@ -186,10 +281,9 @@ const App: React.FC = () => {
         // Ignora
       }
 
-      navigateTo('hoje');
-      loadSurveys();
+      navigateTo('empresas');
     },
-    [navigateTo, loadSurveys],
+    [navigateTo, loadOrganizations],
   );
 
   // ───── 6. Handler de Logout ─────
@@ -233,37 +327,63 @@ const App: React.FC = () => {
   // ───── Loading inicial ─────
   if (authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-surface-subtle">
-        <div className="text-center space-y-3">
-          <div className="w-12 h-12 mx-auto rounded-full bg-primary/10 flex items-center justify-center">
-            <i className="fa-solid fa-scale-balanced text-primary text-xl animate-pulse" aria-hidden="true" />
-          </div>
-          <p className="text-xs color-text-muted font-medium">Carregando Equilibra…</p>
+      <div className="app-loading" role="status" aria-live="polite">
+        <div className="app-loading-mark">
+          <span className="app-loading-orbit" aria-hidden="true" />
+          <i className="fa-solid fa-scale-balanced" aria-hidden="true" />
         </div>
+        <strong>Preparando seu espaço</strong>
+        <p>Carregando a Equilibra com segurança</p>
+        <span className="app-loading-track" aria-hidden="true"><span /></span>
       </div>
     );
   }
 
-  // ───── Tela de Autenticação ─────
+  // ───── Tela Pública (Landing Page ou Autenticação) ─────
   if (!user) {
-    return <AuthView onLogin={handleLogin} />;
+    if (unauthScreen === 'landing') {
+      return <LandingView onGoToAuth={(m) => setUnauthScreen(m)} />;
+    }
+    return (
+      <AuthView
+        initialMode={unauthScreen}
+        onBack={() => setUnauthScreen('landing')}
+        onLogin={handleLogin}
+      />
+    );
   }
 
   // ───── Onboarding Contextual Obrigatório ─────
   if (needsOnboarding || route === 'onboarding') {
     return (
       <OnboardingView
-        onComplete={() => {
+        initialCompanyName={user?.companyName || ''}
+        onComplete={async () => {
           setNeedsOnboarding(false);
-          navigateTo('hoje');
-          loadSurveys();
+          await loadOrganizations();
+          navigateTo('empresas');
         }}
-        onSkip={() => {
+        onSkip={async () => {
           sessionStorage.setItem('equilibra_onboarding_skipped', 'true');
           setNeedsOnboarding(false);
-          navigateTo('hoje');
-          loadSurveys();
+          await loadOrganizations();
+          navigateTo('empresas');
         }}
+      />
+    );
+  }
+
+  // ───── Menu de Empresas (fora do painel principal) ─────
+  if (route === 'empresas') {
+    return (
+      <CompaniesView
+        activeOrgId={activeOrgId}
+        user={user}
+        canReturnToPanel={hasEnteredPanel && Boolean(activeOrgId)}
+        onSelectCompany={handleSelectCompany}
+        onReturnToPanel={() => navigateTo('hoje')}
+        onOrganizationsChanged={loadOrganizations}
+        onLogout={handleLogout}
       />
     );
   }
@@ -276,8 +396,8 @@ const App: React.FC = () => {
           <TodayView
             user={user}
             onNavigate={(r) => navigateTo(r)}
-            onOpenNewSurvey={() => setSurveyModalOpen(true)}
-            onOpenNewAction={() => setActionModalOpen(true)}
+            onOpenNewSurvey={handleOpenNewSurvey}
+            onOpenNewAction={() => navigateTo('acoes')}
           />
         );
 
@@ -285,7 +405,10 @@ const App: React.FC = () => {
         return (
           <SurveysView
             surveys={surveys}
-            onCreateNew={() => setSurveyModalOpen(true)}
+            selectedSurveyId={selectedReportId}
+            onBackToList={() => navigateTo('pesquisas')}
+            onSurveysChanged={loadSurveys}
+            onCreateNew={handleOpenNewSurvey}
             onOpenSurvey={(id) => navigateTo('pesquisas', id)}
             onDeleteSurvey={handleDeleteSurvey}
             onViewResults={(id) => navigateTo('resultados', id)}
@@ -297,6 +420,7 @@ const App: React.FC = () => {
           <ResultsView
             selectedReportId={selectedReportId}
             onNavigateToActions={() => navigateTo('acoes')}
+            onNavigateToSurveys={() => navigateTo('pesquisas')}
           />
         );
 
@@ -306,20 +430,54 @@ const App: React.FC = () => {
       case 'organizacao':
         return <OrganizationView />;
 
+      case 'planos':
       case 'configuracoes':
+        const activeSettingsTab = route === 'planos' ? 'billing' : settingsTab;
         return (
           <div className="page-container space-y-6">
-            <div className="page-header">
-              <div>
-                <h1 className="page-title">Configurações do Workspace</h1>
-                <p className="page-subtitle">
-                  Dados da empresa, integrações e preferências da conta.
-                </p>
+            <div className="max-w-4xl mx-auto space-y-6">
+              <div className="page-header">
+                <div>
+                  <h1 className="page-title">Configurações do Workspace</h1>
+                  <p className="page-subtitle">
+                    Dados da empresa, assinatura e preferências da conta.
+                  </p>
+                </div>
               </div>
-            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Card 1: Perfil da Empresa */}
+              <div className="filter-tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeSettingsTab === 'account'}
+                  className={`filter-tab ${activeSettingsTab === 'account' ? 'active' : ''}`}
+                  onClick={() => {
+                    setSettingsTab('account');
+                    if (route === 'planos') setRoute('configuracoes');
+                    window.history.pushState(null, '', '/configuracoes');
+                  }}
+                >
+                  <i className="fa-solid fa-sliders mr-1.5" aria-hidden="true" /> Conta &amp; Workspace
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeSettingsTab === 'billing'}
+                  className={`filter-tab ${activeSettingsTab === 'billing' ? 'active' : ''}`}
+                  onClick={() => {
+                    setSettingsTab('billing');
+                    window.history.pushState(null, '', '/configuracoes?tab=billing');
+                  }}
+                >
+                  <i className="fa-solid fa-credit-card mr-1.5" aria-hidden="true" /> Planos &amp; Assinatura
+                </button>
+              </div>
+
+              {activeSettingsTab === 'billing' ? (
+                <BillingView />
+              ) : (
+              <div className="w-full">
+              {/* Perfil da Empresa e Conta */}
               <div className="card p-5 bg-surface border border-border space-y-4">
                 <div className="flex items-center justify-between pb-3 border-b border-border">
                   <div className="flex items-center gap-2">
@@ -423,116 +581,8 @@ const App: React.FC = () => {
                 </div>
               </div>
 
-              {/* Card 2: Privacidade & LGPD */}
-              <div className="card p-5 bg-surface border border-border space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-border">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-lg bg-success-subtle text-success flex items-center justify-center font-bold border border-success-border">
-                      <i className="fa-solid fa-shield-halved" aria-hidden="true" />
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-sm color-text-primary m-0">Privacidade & LGPD (NR-1)</h3>
-                      <span className="text-[11px] color-text-muted">Anonimização e salvaguardas</span>
-                    </div>
-                  </div>
-                  <span className="badge badge-success text-[10px]">Conforme</span>
-                </div>
-
-                <div className="space-y-2 text-xs">
-                  <div className="flex justify-between py-1 border-b border-border-subtle">
-                    <span className="color-text-muted">Quórum de Anonimato:</span>
-                    <strong className="color-text-primary">Mínimo de 5 respostas</strong>
-                  </div>
-                  <div className="flex justify-between py-1 border-b border-border-subtle">
-                    <span className="color-text-muted">Criptografia em Repouso:</span>
-                    <span>HMAC-SHA256 Fail-Closed</span>
-                  </div>
-                  <div className="flex justify-between py-1 border-b border-border-subtle">
-                    <span className="color-text-muted">Isolamento Multi-tenant:</span>
-                    <span>Segregação estrita por Workspace</span>
-                  </div>
-                  <div className="flex justify-between py-1">
-                    <span className="color-text-muted">Auditoria de Expurgo:</span>
-                    <span>Logs imutáveis de expurgo seguro</span>
-                  </div>
-                </div>
-
-                <div className="notice-box notice-box--info text-[11px]">
-                  <i className="fa-solid fa-lock notice-icon" aria-hidden="true" />
-                  <span>Respostas individuais são irrevogavelmente anonimizadas e agrupadas por setor.</span>
-                </div>
               </div>
-
-              {/* Card 3: Canais de Escuta */}
-              <div className="card p-5 bg-surface border border-border space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-border">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-lg bg-surface-subtle color-text-secondary flex items-center justify-center font-bold border border-border">
-                      <i className="fa-solid fa-share-nodes" aria-hidden="true" />
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-sm color-text-primary m-0">Canais de Coleta & Disparo</h3>
-                      <span className="text-[11px] color-text-muted">WhatsApp e Web Links</span>
-                    </div>
-                  </div>
-                  <span className="badge badge-neutral text-[10px]">Habilitado</span>
-                </div>
-
-                <div className="space-y-2 text-xs color-text-secondary">
-                  <div className="p-2 bg-surface-subtle rounded-md flex items-center justify-between border border-border">
-                    <span className="flex items-center gap-2">
-                      <i className="fa-brands fa-whatsapp text-success text-base" aria-hidden="true" />
-                      <strong className="color-text-primary">WhatsApp API (Baileys / Evolution)</strong>
-                    </span>
-                    <span className="badge badge-success text-[10px]">Pronto</span>
-                  </div>
-                  <div className="p-2 bg-surface-subtle rounded-md flex items-center justify-between border border-border">
-                    <span className="flex items-center gap-2">
-                      <i className="fa-solid fa-globe color-text-secondary text-base" aria-hidden="true" />
-                      <strong className="color-text-primary">Link Web Individual e Resposta Pública</strong>
-                    </span>
-                    <span className="badge badge-success text-[10px]">Ativo</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Card 4: Backup & Snapshot */}
-              <div className="card p-5 bg-surface border border-border space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-border">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-lg bg-surface-subtle color-text-secondary flex items-center justify-center font-bold border border-border">
-                      <i className="fa-solid fa-floppy-disk" aria-hidden="true" />
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-sm color-text-primary m-0">Persistência & Backup</h3>
-                      <span className="text-[11px] color-text-muted">Sincronização Cloud & Local</span>
-                    </div>
-                  </div>
-                  <span className="badge badge-neutral text-[10px]">Sincronizado</span>
-                </div>
-
-                <p className="text-xs color-text-secondary leading-relaxed m-0">
-                  O workspace possui persistência atômica transacional no servidor com suporte a espelhamento contínuo
-                  em PostgreSQL gerenciado via Supabase.
-                </p>
-
-                <div className="pt-2 flex gap-2">
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm flex-1"
-                    onClick={() => navigateTo('hoje')}
-                  >
-                    <i className="fa-solid fa-gauge-high mr-1" aria-hidden="true" /> Ir para o Painel
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm flex-1"
-                    onClick={() => navigateTo('pesquisas')}
-                  >
-                    <i className="fa-solid fa-clipboard-list mr-1" aria-hidden="true" /> Ver Pesquisas
-                  </button>
-                </div>
-              </div>
+              )}
             </div>
           </div>
         );
@@ -548,7 +598,7 @@ const App: React.FC = () => {
           <TodayView
             user={user}
             onNavigate={(r) => navigateTo(r)}
-            onOpenNewSurvey={() => setSurveyModalOpen(true)}
+            onOpenNewSurvey={handleOpenNewSurvey}
             onOpenNewAction={() => navigateTo('acoes')}
           />
         );
@@ -557,19 +607,66 @@ const App: React.FC = () => {
 
   return (
     <>
+      {surveyGuardToast && (
+        <div
+          role="alert"
+          style={{
+            position: 'fixed',
+            top: 20,
+            right: 20,
+            zIndex: 9999,
+            maxWidth: 380,
+            padding: '12px 16px',
+            borderRadius: 10,
+            background: 'var(--color-warning-bg)',
+            border: '1px solid var(--color-warning-border)',
+            color: 'var(--color-warning-text)',
+            fontSize: 13,
+            fontWeight: 600,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            boxShadow: 'var(--shadow-lg)',
+          }}
+        >
+          <i className="fa-solid fa-triangle-exclamation" aria-hidden="true" />
+          <span style={{ flex: 1 }}>{surveyGuardToast}</span>
+          <button
+            type="button"
+            onClick={() => setSurveyGuardToast(null)}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', padding: 2 }}
+            aria-label="Fechar aviso"
+          >
+            <i className="fa-solid fa-xmark" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       <Shell
-        currentRoute={route}
+        currentRoute={route === 'planos' ? 'configuracoes' : route}
         user={user}
+        organizations={organizations}
+        activeOrgId={activeOrgId}
+        onSwitchOrg={handleSwitchOrg}
         onNavigate={(r) => navigateTo(r)}
         onLogout={handleLogout}
       >
-        {renderView()}
+        <div className="shell-route-transition" key={`${activeOrgId || 'root'}:${route}:${selectedReportId || ''}`}>
+          {renderView()}
+        </div>
       </Shell>
 
       <SurveyCreateModal
         isOpen={surveyModalOpen}
         onClose={() => setSurveyModalOpen(false)}
         onSuccess={handleSurveyCreated}
+      />
+
+      {/* Equi — Assistente flutuante (apenas dentro do painel, fora de responder) */}
+      <AIPet
+        currentRoute={route}
+        companyName={user?.companyName}
+        onNavigate={(r) => navigateTo(r)}
       />
     </>
   );

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { get, post, put } from '../core/api';
+import { GuidedEmptyState } from '../components/GuidedEmptyState';
 import type { Action5W2H } from '../../../types';
 
 interface ActionsViewProps {
@@ -12,8 +13,10 @@ export const ActionsView: React.FC<ActionsViewProps> = () => {
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // Modal de criação
+  // Modal de criação (wizard em etapas 5W2H)
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [wizardStep, setWizardStep] = useState(1);
+  const [stepError, setStepError] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [what, setWhat] = useState('');
   const [why, setWhy] = useState('');
@@ -61,6 +64,11 @@ export const ActionsView: React.FC<ActionsViewProps> = () => {
     e.preventDefault();
     if (!title.trim() || !what.trim() || !who.trim()) {
       setError('Preencha os campos obrigatórios (Título, O quê, Quem).');
+      return;
+    }
+    const today = new Date().toISOString().split('T')[0];
+    if (dueDate < today) {
+      setError('O prazo final não pode ser uma data passada.');
       return;
     }
 
@@ -159,12 +167,66 @@ export const ActionsView: React.FC<ActionsViewProps> = () => {
   };
 
   const resetForm = () => {
+    setWizardStep(1);
+    setStepError(null);
     setTitle('');
     setWhat('');
     setWhy('');
+    setWhere('Geral / Toda a Empresa');
     setWho('');
+    setDueDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
     setHow('');
+    setControlHierarchy('administrativa');
     setEfficacyCriteria('');
+  };
+
+  const WIZARD_STEPS = [
+    { step: 1, key: 'what', label: 'O quê?', badge: 'What' },
+    { step: 2, key: 'why', label: 'Por quê?', badge: 'Why' },
+    { step: 3, key: 'where', label: 'Onde?', badge: 'Where' },
+    { step: 4, key: 'who', label: 'Quem?', badge: 'Who' },
+    { step: 5, key: 'when', label: 'Quando?', badge: 'When' },
+    { step: 6, key: 'how', label: 'Como & NR-1', badge: 'How' },
+  ];
+
+  const validateStep = (step: number): boolean => {
+    setStepError(null);
+    if (step === 1) {
+      if (!title.trim()) {
+        setStepError('Informe o título da ação preventiva.');
+        return false;
+      }
+      if (!what.trim()) {
+        setStepError('Descreva o que será implementado.');
+        return false;
+      }
+    }
+    if (step === 4 && !who.trim()) {
+      setStepError('Informe quem será o responsável pela execução.');
+      return false;
+    }
+    if (step === 5) {
+      const today = new Date().toISOString().split('T')[0];
+      if (!dueDate) {
+        setStepError('Defina o prazo final da ação.');
+        return false;
+      }
+      if (dueDate < today) {
+        setStepError('O prazo final não pode ser uma data passada.');
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const handleNextStep = () => {
+    if (!validateStep(wizardStep)) return;
+    setWizardStep((prev) => Math.min(WIZARD_STEPS.length, prev + 1));
+  };
+
+  const handlePrevStep = () => {
+    setStepError(null);
+    setWizardStep((prev) => Math.max(1, prev - 1));
   };
 
   const columns = [
@@ -186,6 +248,7 @@ export const ActionsView: React.FC<ActionsViewProps> = () => {
         </div>
         <button
           type="button"
+          data-tour="new-action"
           className="btn btn-primary btn-sm"
           onClick={() => {
             resetForm();
@@ -217,6 +280,18 @@ export const ActionsView: React.FC<ActionsViewProps> = () => {
             <div key={i} className="skeleton h-96 rounded-xl" />
           ))}
         </div>
+      ) : actions.length === 0 ? (
+        <GuidedEmptyState
+          icon="fa-list-check"
+          title="Nenhuma medida no Plano de Ação 5W2H"
+          description="Transforme achados de risco e hipóteses do diagnóstico em planos de ação rastreáveis com responsável, prazo e verificação de eficácia."
+          hint="Mova os cards entre as etapas, anexe evidências e registre a eficácia para o dossiê NR-1."
+          primaryAction={{
+            label: 'Criar Primeira Ação 5W2H',
+            icon: 'fa-plus',
+            onClick: () => setIsModalOpen(true),
+          }}
+        />
       ) : (
         <div className="kanban-grid">
           {columns.map((col) => {
@@ -323,124 +398,321 @@ export const ActionsView: React.FC<ActionsViewProps> = () => {
         </div>
       )}
 
-      {/* Modal 5W2H de Criação de Ação */}
+      {/* Modal 5W2H de Criação de Ação em Etapas */}
       {isModalOpen && (
-        <div className="dialog-overlay" role="dialog" aria-modal="true">
-          <div className="dialog-box max-w-2xl max-h-[90vh] overflow-y-auto">
-            <div className="dialog-header flex items-center justify-between pb-3 border-b border-border">
-              <h2 className="dialog-title text-base font-bold m-0 text-primary">
-                Cadastrar Medida Preventiva (Plano de Ação 5W2H)
-              </h2>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setIsModalOpen(false)}>
+        <div className="dialog-overlay" role="dialog" aria-modal="true" aria-labelledby="action-wizard-title">
+          <div className="dialog-box max-w-2xl max-h-[90vh] flex flex-col">
+            <div className="dialog-header">
+              <div>
+                <h2 id="action-wizard-title" className="dialog-title">
+                  Cadastrar Medida Preventiva (5W2H)
+                </h2>
+                <p className="text-xs color-text-secondary m-0 mt-0.5">
+                  Etapa {wizardStep} de {WIZARD_STEPS.length} — {WIZARD_STEPS[wizardStep - 1].label} ({WIZARD_STEPS[wizardStep - 1].badge})
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-icon btn-sm"
+                onClick={() => {
+                  setIsModalOpen(false);
+                  resetForm();
+                }}
+                aria-label="Fechar modal"
+              >
                 <i className="fa-solid fa-xmark" aria-hidden="true" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateAction} className="dialog-body space-y-4 pt-4">
-              <div>
-                <label className="label text-xs font-semibold block mb-1">Título da Ação *</label>
-                <input
-                  type="text"
-                  className="input w-full text-xs"
-                  placeholder="Ex: Treinamento em Gestão Humanizada e Prevenção ao Estresse"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  required
+            {/* Indicador de Progresso das Etapas */}
+            <div className="px-6 pt-4 pb-2 border-b border-border bg-surface-subtle">
+              <div className="flex items-center justify-between gap-1.5 mb-2">
+                {WIZARD_STEPS.map((item) => {
+                  const isActive = item.step === wizardStep;
+                  const isCompleted = item.step < wizardStep;
+                  return (
+                    <button
+                      key={item.step}
+                      type="button"
+                      onClick={() => {
+                        if (item.step < wizardStep) {
+                          setStepError(null);
+                          setWizardStep(item.step);
+                        }
+                      }}
+                      disabled={item.step > wizardStep}
+                      className={`flex-1 py-1 px-2 rounded-md text-xs font-medium transition-all text-center truncate ${
+                        isActive
+                          ? 'bg-primary text-white shadow-xs'
+                          : isCompleted
+                          ? 'bg-primary-subtle text-primary cursor-pointer'
+                          : 'bg-surface color-text-muted opacity-70 cursor-default'
+                      }`}
+                      title={`${item.step}. ${item.label}`}
+                    >
+                      <span className="font-bold mr-1">{item.step}.</span>
+                      <span className="hidden sm:inline">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="w-full bg-border rounded-full overflow-hidden" style={{ height: 6 }}>
+                <div
+                  className="bg-primary transition-all duration-300"
+                  style={{ height: '100%', width: `${(wizardStep / WIZARD_STEPS.length) * 100}%` }}
                 />
               </div>
+            </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="label text-xs font-semibold block mb-1">O quê? (What) - Descrição detalhada *</label>
-                  <textarea
-                    className="input w-full text-xs"
-                    rows={2}
-                    placeholder="Qual medida concreta será implementada..."
-                    value={what}
-                    onChange={(e) => setWhat(e.target.value)}
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="label text-xs font-semibold block mb-1">Por quê? (Why) - Justificativa técnica</label>
-                  <textarea
-                    className="input w-full text-xs"
-                    rows={2}
-                    placeholder="Motivação e vínculo com o fator de risco identificado..."
-                    value={why}
-                    onChange={(e) => setWhy(e.target.value)}
-                  />
-                </div>
+            <form
+              onSubmit={(e) => {
+                if (wizardStep < WIZARD_STEPS.length) {
+                  e.preventDefault();
+                  handleNextStep();
+                  return;
+                }
+                void handleCreateAction(e);
+              }}
+              className="flex flex-col flex-1 overflow-hidden"
+            >
+              <div className="dialog-body space-y-4">
+                {stepError && (
+                  <div className="alert alert-danger text-xs p-3 rounded-lg flex items-center gap-2">
+                    <i className="fa-solid fa-triangle-exclamation flex-shrink-0" aria-hidden="true" />
+                    <span>{stepError}</span>
+                  </div>
+                )}
+
+                {wizardStep === 1 && (
+                  <div key="step-1" className="space-y-4 animate-fade-up">
+                    <div>
+                      <span className="eyebrow">Etapa 1 · O quê? (What)</span>
+                      <h3 className="section-title">Qual medida preventiva será implementada?</h3>
+                      <p className="section-desc">
+                        Defina um título objetivo e descreva exatamente o que será feito.
+                      </p>
+                    </div>
+                    <div>
+                      <label className="label text-xs font-semibold block mb-1">
+                        Título da Ação <span className="required">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        className="input w-full"
+                        placeholder="Ex: Treinamento em Gestão Humanizada e Prevenção ao Estresse"
+                        value={title}
+                        onChange={(e) => setTitle(e.target.value)}
+                        autoFocus
+                      />
+                    </div>
+                    <div>
+                      <label className="label text-xs font-semibold block mb-1">
+                        O quê? (What) — Descrição detalhada <span className="required">*</span>
+                      </label>
+                      <textarea
+                        className="input form-textarea w-full"
+                        rows={4}
+                        placeholder="Qual medida concreta será implementada para mitigar ou eliminar o risco..."
+                        value={what}
+                        onChange={(e) => setWhat(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {wizardStep === 2 && (
+                  <div key="step-2" className="space-y-4 animate-fade-up">
+                    <div>
+                      <span className="eyebrow">Etapa 2 · Por quê? (Why)</span>
+                      <h3 className="section-title">Qual a justificativa técnica desta ação?</h3>
+                      <p className="section-desc">
+                        Vincule a medida ao achado da matriz 5×5, hipótese diagnóstica ou exigência da NR-1.
+                      </p>
+                    </div>
+                    <div>
+                      <label className="label text-xs font-semibold block mb-1">
+                        Por quê? (Why) — Justificativa técnica
+                      </label>
+                      <textarea
+                        className="input form-textarea w-full"
+                        rows={5}
+                        placeholder="Motivação e vínculo com o fator de risco identificado (opcional — se vazio, será preenchido com justificativa padrão NR-1)..."
+                        value={why}
+                        onChange={(e) => setWhy(e.target.value)}
+                        autoFocus
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {wizardStep === 3 && (
+                  <div key="step-3" className="space-y-4 animate-fade-up">
+                    <div>
+                      <span className="eyebrow">Etapa 3 · Onde? (Where)</span>
+                      <h3 className="section-title">Onde a medida será aplicada?</h3>
+                      <p className="section-desc">
+                        Indique o setor, unidade, turno ou Grupo Homogêneo de Exposição (GHE).
+                      </p>
+                    </div>
+                    <div>
+                      <label className="label text-xs font-semibold block mb-1">
+                        Onde? (Where) — Local / Setor / GHE
+                      </label>
+                      <input
+                        type="text"
+                        className="input w-full"
+                        placeholder="Ex: Operações / Logística — Turno Tarde"
+                        value={where}
+                        onChange={(e) => setWhere(e.target.value)}
+                        autoFocus
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {wizardStep === 4 && (
+                  <div key="step-4" className="space-y-4 animate-fade-up">
+                    <div>
+                      <span className="eyebrow">Etapa 4 · Quem? (Who)</span>
+                      <h3 className="section-title">Quem é o responsável pela execução?</h3>
+                      <p className="section-desc">
+                        Defina a pessoa ou área que responderá pela entrega desta medida.
+                      </p>
+                    </div>
+                    <div>
+                      <label className="label text-xs font-semibold block mb-1">
+                        Quem? (Who) — Responsável <span className="required">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        className="input w-full"
+                        placeholder="Ex: Ana Clara (RH) / Carlos (SST)"
+                        value={who}
+                        onChange={(e) => setWho(e.target.value)}
+                        autoFocus
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {wizardStep === 5 && (
+                  <div key="step-5" className="space-y-4 animate-fade-up">
+                    <div>
+                      <span className="eyebrow">Etapa 5 · Quando? (When)</span>
+                      <h3 className="section-title">Qual é o prazo limite para conclusão?</h3>
+                      <p className="section-desc">
+                        Estabeleça a data prevista para que a medida esteja implantada.
+                      </p>
+                    </div>
+                    <div>
+                      <label className="label text-xs font-semibold block mb-1">
+                        Quando? (When) — Prazo final <span className="required">*</span>
+                      </label>
+                      <input
+                        type="date"
+                        className="input w-full"
+                        value={dueDate}
+                        min={new Date().toISOString().split('T')[0]}
+                        onChange={(e) => setDueDate(e.target.value)}
+                        autoFocus
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {wizardStep === 6 && (
+                  <div key="step-6" className="space-y-4 animate-fade-up">
+                    <div>
+                      <span className="eyebrow">Etapa 6 · Como? (How) &amp; Controle NR-1</span>
+                      <h3 className="section-title">Como será executada e como aferir a eficácia?</h3>
+                      <p className="section-desc">
+                        Detalhe o método de implementação, a hierarquia de controle e o critério de verificação.
+                      </p>
+                    </div>
+                    <div>
+                      <label className="label text-xs font-semibold block mb-1">
+                        Como? (How) — Método / Passo a passo
+                      </label>
+                      <textarea
+                        className="input form-textarea w-full"
+                        rows={3}
+                        placeholder="Descreva as etapas práticas, recursos necessários ou metodologia..."
+                        value={how}
+                        onChange={(e) => setHow(e.target.value)}
+                        autoFocus
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="label text-xs font-semibold block mb-1">
+                          Hierarquia de Controle (NR-1.5.5)
+                        </label>
+                        <select
+                          className="input w-full"
+                          value={controlHierarchy}
+                          onChange={(e: any) => setControlHierarchy(e.target.value)}
+                        >
+                          <option value="eliminacao">1. Eliminação do fator</option>
+                          <option value="substituicao">2. Substituição do processo</option>
+                          <option value="engenharia_coletiva">3. Proteção coletiva / ambiente</option>
+                          <option value="administrativa">4. Medida administrativa / organizacional</option>
+                          <option value="individual">5. Medida de suporte individual</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="label text-xs font-semibold block mb-1">
+                          Critério de Aferição da Eficácia
+                        </label>
+                        <input
+                          type="text"
+                          className="input w-full"
+                          placeholder="Ex: Redução de 20% nas queixas no ciclo seguinte"
+                          value={efficacyCriteria}
+                          onChange={(e) => setEfficacyCriteria(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="dialog-footer justify-between">
                 <div>
-                  <label className="label text-xs font-semibold block mb-1">Quem? (Who) - Responsável *</label>
-                  <input
-                    type="text"
-                    className="input w-full text-xs"
-                    placeholder="Ex: Ana Clara (RH) / Carlos (SST)"
-                    value={who}
-                    onChange={(e) => setWho(e.target.value)}
-                    required
-                  />
+                  {wizardStep === 1 ? (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => {
+                        setIsModalOpen(false);
+                        resetForm();
+                      }}
+                    >
+                      Cancelar
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={handlePrevStep}
+                      disabled={submitting}
+                    >
+                      <i className="fa-solid fa-arrow-left mr-1" aria-hidden="true" /> Voltar
+                    </button>
+                  )}
                 </div>
-                <div>
-                  <label className="label text-xs font-semibold block mb-1">Onde? (Where) - Local / Setor</label>
-                  <input
-                    type="text"
-                    className="input w-full text-xs"
-                    placeholder="Ex: Operações / Logística"
-                    value={where}
-                    onChange={(e) => setWhere(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className="label text-xs font-semibold block mb-1">Quando? (When) - Prazo final</label>
-                  <input
-                    type="date"
-                    className="input w-full text-xs"
-                    value={dueDate}
-                    onChange={(e) => setDueDate(e.target.value)}
-                    required
-                  />
-                </div>
-              </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="label text-xs font-semibold block mb-1">Hierarquia de Controle (NR-1.5.5)</label>
-                  <select
-                    className="input w-full text-xs"
-                    value={controlHierarchy}
-                    onChange={(e: any) => setControlHierarchy(e.target.value)}
-                  >
-                    <option value="eliminacao">1. Eliminação do fator</option>
-                    <option value="substituicao">2. Substituição do processo</option>
-                    <option value="engenharia_coletiva">3. Proteção coletiva / ambiente</option>
-                    <option value="administrativa">4. Medida administrativa / organizacional</option>
-                    <option value="individual">5. Medida de suporte individual</option>
-                  </select>
+                <div className="flex items-center gap-2">
+                  {wizardStep < WIZARD_STEPS.length ? (
+                    <button type="submit" className="btn btn-primary btn-sm">
+                      Próximo <i className="fa-solid fa-arrow-right ml-1" aria-hidden="true" />
+                    </button>
+                  ) : (
+                    <button type="submit" className="btn btn-primary btn-sm" disabled={submitting}>
+                      <i className={`fa-solid ${submitting ? 'fa-spinner fa-spin' : 'fa-check'} mr-1`} aria-hidden="true" />
+                      {submitting ? 'Salvando...' : 'Salvar Plano de Ação'}
+                    </button>
+                  )}
                 </div>
-                <div>
-                  <label className="label text-xs font-semibold block mb-1">Critério de Aferição da Eficácia</label>
-                  <input
-                    type="text"
-                    className="input w-full text-xs"
-                    placeholder="Ex: Redução de 20% nas queixas no ciclo seguinte"
-                    value={efficacyCriteria}
-                    onChange={(e) => setEfficacyCriteria(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="dialog-footer pt-3 border-t border-border flex justify-end gap-2">
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setIsModalOpen(false)}>
-                  Cancelar
-                </button>
-                <button type="submit" className="btn btn-primary btn-sm" disabled={submitting}>
-                  {submitting ? 'Salvando...' : 'Salvar Plano de Ação'}
-                </button>
               </div>
             </form>
           </div>

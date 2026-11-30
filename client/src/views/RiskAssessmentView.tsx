@@ -15,6 +15,8 @@
 
 import React, { useEffect, useState, useCallback } from 'react';
 import { get, post, put } from '../core/api';
+import { EvidenceCollectionView } from './EvidenceCollectionView';
+import { GuidedEmptyState } from '../components/GuidedEmptyState';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -243,6 +245,8 @@ export const RiskAssessmentView: React.FC = () => {
     ? assessments
     : assessments.filter((a) => a.status === filterStatus);
 
+  const [riskTab, setRiskTab] = useState<'matrix' | 'evidences'>('matrix');
+
   // ─── Matrix cell renderer ───────────────────────────────────────────────
   const MatrixCell: React.FC<{ s: number; p: number }> = ({ s, p }) => {
     const score = s * p;
@@ -261,8 +265,35 @@ export const RiskAssessmentView: React.FC = () => {
     );
   };
 
+  if (riskTab === 'evidences') {
+    return (
+      <div className="space-y-4">
+        <div className="page-container pb-0">
+          <div className="filter-tabs" role="tablist">
+            <button type="button" className="filter-tab" onClick={() => setRiskTab('matrix')}>
+              <i className="fa-solid fa-shield-halved mr-1.5" aria-hidden="true" /> Matriz 5×5 &amp; Achados
+            </button>
+            <button type="button" className="filter-tab active" onClick={() => setRiskTab('evidences')}>
+              <i className="fa-solid fa-folder-open mr-1.5" aria-hidden="true" /> Evidências AEP
+            </button>
+          </div>
+        </div>
+        <EvidenceCollectionView />
+      </div>
+    );
+  }
+
   return (
     <div className="page-container">
+
+      <div className="filter-tabs mb-4" role="tablist" data-tour="risk-tabs">
+        <button type="button" className="filter-tab active" onClick={() => setRiskTab('matrix')}>
+          <i className="fa-solid fa-shield-halved mr-1.5" aria-hidden="true" /> Matriz 5×5 &amp; Achados
+        </button>
+        <button type="button" className="filter-tab" onClick={() => setRiskTab('evidences')}>
+          <i className="fa-solid fa-folder-open mr-1.5" aria-hidden="true" /> Evidências AEP
+        </button>
+      </div>
 
       {/* ── Cabeçalho ─────────────────────────────────────────────────── */}
       <div className="page-header">
@@ -306,20 +337,17 @@ export const RiskAssessmentView: React.FC = () => {
           {[1, 2, 3].map((i) => <div key={i} className="skeleton skeleton-row" />)}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="empty-state">
-          <i className="fa-solid fa-shield-halved empty-state-icon" aria-hidden="true" />
-          <p className="empty-state-title">Nenhum achado registrado</p>
-          <p className="empty-state-desc mb-4">
-            Registre achados de risco a partir dos resultados das pesquisas de escuta ou de observações em campo.
-          </p>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={() => { setShowForm(true); setError(null); setForm(EMPTY_FORM); }}
-          >
-            <i className="fa-solid fa-plus mr-1" aria-hidden="true" /> Registrar Primeiro Achado
-          </button>
-        </div>
+        <GuidedEmptyState
+          icon="fa-shield-halved"
+          title="Nenhum risco registrado na matriz 5×5"
+          description="Classifique fatores psicossociais identificados nas escutas ou em inspeções de campo para compor o inventário do PGR."
+          hint="Defina Severidade × Probabilidade na matriz 5×5 e registre a decisão técnica para gerar ações."
+          primaryAction={{
+            label: 'Registrar Primeiro Achado',
+            icon: 'fa-plus',
+            onClick: () => { setShowForm(true); setError(null); setForm(EMPTY_FORM); },
+          }}
+        />
       ) : (
         <div className="assessment-list">
           {filtered.map((a) => {

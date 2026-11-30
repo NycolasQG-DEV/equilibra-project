@@ -4,6 +4,7 @@ if (fs.existsSync(path.join(__dirname, '..', '.env'))) process.loadEnvFile(path.
 if (require.main === module) require('./config/writerLock').acquire();
 const express = require('express');
 const api = require('./routes/equilibraRoutes');
+const storage = require('./config/equilibraStorage');
 const { initializeStorage } = require('./config/equilibraStorage');
 
 const app = express();
@@ -24,12 +25,21 @@ app.use((request, response, next) => {
 });
 const management = require('./routes/managementRoutes');
 const evidence = require('./routes/evidenceRoutes');
-// Webhook WhatsApp — público, sem autenticação de sessão (acesso por gateway externo)
-app.use('/api', require('./routes/whatsappRoutes'));
+const assistant = require('./routes/assistantRoutes');
+const logger = require('./config/logger');
+const { createRateLimiter } = require('./config/rateLimiter');
+const { createStorageCommitMiddleware } = require('./middleware/storageCommit');
+
+app.use(logger.requestLogger);
+app.use('/api', createStorageCommitMiddleware(storage));
+app.use('/api/auth', createRateLimiter({ maxRequests: 30, windowMs: 15 * 60 * 1000 }));
+app.use('/api/respond', createRateLimiter({ maxRequests: 600, windowMs: 15 * 60 * 1000 }));
+app.use('/api/recovery', createRateLimiter({ maxRequests: 15, windowMs: 15 * 60 * 1000 }));
 app.post('/api/billing/webhook', management.webhook);
 app.use('/api', require('./routes/recoveryRoutes'));
 app.use('/api/management', management.createRouter(api.protectedRoute));
 app.use('/api/evidence', evidence.createRouter(api.protectedRoute));
+app.use('/api/assistant', assistant);
 app.use('/api', api);
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Endpoint não encontrado.' }));
 // Servir a aplicação React (dist/client gerado pelo Vite)
@@ -41,7 +51,12 @@ if (fs.existsSync(clientDist)) {
 } else {
   console.warn('[Servidor] dist/client não encontrado — execute npm run build antes de iniciar em produção.');
 }
-app.get('/health', (_request, response) => response.json({ status: 'ok' }));
+app.get('/health', (_request, response) => {
+  const sync = storage.supabase?.isEnabled()
+    ? storage.supabase.getSyncStats()
+    : { mode: 'local_json' };
+  response.json({ status: 'ok', sync });
+});
 app.get('*path', (_request, response) => {
   if (fs.existsSync(distIndex)) {
     response.sendFile(distIndex);
@@ -54,53 +69,40 @@ app.use((error, _request, response, _next) => {
   console.error(error);
   response.status(500).json({ error: 'Erro interno do servidor.' });
 });
-const storage = require('./config/equilibraStorage');
 const { runDataMigration } = require('./services/dataMigration');
+
 async function startServer() {
+  if (process.env.NODE_ENV === 'production' && !storage.supabase.isEnabled()) {
+    throw new Error('[FATAL] SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY são obrigatórios em produção (modo JSON desabilitado).');
+  }
   initializeStorage();
-  // Inicialização obrigatória do Supabase antes de abrir o servidor
-  if (storage.initSupabaseIfEnabled) {
-    try {
-      await storage.initSupabaseIfEnabled();
-    } catch (err) {
-      console.error('[Supabase] Falha ao sincronizar inicialização:', err.message);
-    }
+  if (storage.supabase.isEnabled()) {
+    const ok = await storage.initSupabaseIfEnabled();
+    if (!ok) throw new Error('[FATAL] Falha ao conectar a todas as tabelas do Supabase. Inicialização cancelada.');
   }
   try { runDataMigration(storage); } catch (e) { console.error('Aviso migração:', e.message); }
 if (require.main === module) {
-  process.on('uncaughtException', (error) => {
-    console.error('[FATAL] uncaughtException — servidor continuando:', error.message);
-  });
-  process.on('unhandledRejection', (reason) => {
-    console.error('[FATAL] unhandledRejection — servidor continuando:', reason);
-  });
+  let serverInstance = null;
+  const shutdown = async (label, err, code = 1) => {
+    if (err) console.error(`[FATAL] ${label}:`, err);
+    try { await storage.flush(); } catch {}
+    if (serverInstance) {
+      serverInstance.close(() => process.exit(code));
+      setTimeout(() => process.exit(code), 5000).unref();
+    } else {
+      process.exit(code);
+    }
+  };
+  process.on('uncaughtException', (error) => shutdown('uncaughtException', error, 1));
+  process.on('unhandledRejection', (reason) => shutdown('unhandledRejection', reason, 1));
+  process.on('SIGINT', () => shutdown('SIGINT', null, 0));
+  process.on('SIGTERM', () => shutdown('SIGTERM', null, 0));
+
   const scheduler = require('./services/scheduler');
-  app.listen(port, () => {
+  serverInstance = app.listen(port, () => {
     console.log(`Equilibra: http://localhost:${port}`);
     const run = () => { try { scheduler.tick(); } catch (error) { console.error('Agendador indisponÃ­vel:', error.name); } };
     run(); setInterval(run, 60000).unref();
-
-    // Retoma silenciosamente conexões do WhatsApp previamente autenticadas pelos administradores
-    if (process.env.WA_DISABLE_DIRECT !== 'true') {
-      try {
-        const { resumeExistingSessions } = require('./services/whatsappLocalClient');
-        if (resumeExistingSessions) resumeExistingSessions();
-      } catch (err) {
-        console.error('[WhatsApp] Cliente local indisponível:', err.message);
-      }
-    }
-
-    // Keep-alive para Render: evita que a instância hiberne e desconecte o WebSocket do WhatsApp
-    const renderExternalUrl = process.env.RENDER_EXTERNAL_URL || (process.env.NODE_ENV === 'production' ? 'https://equilibra-app.onrender.com' : null);
-    if (renderExternalUrl) {
-      const pingInterval = 8 * 60 * 1000;
-      setInterval(async () => {
-        try {
-          await fetch(renderExternalUrl + '/health', { signal: AbortSignal.timeout(10000) });
-        } catch { }
-      }, pingInterval).unref();
-      console.log('[KeepAlive] Ativo para manter o bot WhatsApp escutando em tempo real: ' + renderExternalUrl);
-    }
   });
 }
 }

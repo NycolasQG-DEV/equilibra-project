@@ -150,7 +150,7 @@ async function sendInviteEmail({ to, name, surveyTitle, link, cycle }) {
     return { ok: false, error: 'E-mail inválido ou ausente' };
   }
 
-  const from = process.env.SMTP_FROM || (process.env.SMTP_USER ? `Equilibra <${process.env.SMTP_USER}>` : 'Equilibra <nao-responder@equilibra.app>');
+  const from = process.env.EMAIL_FROM || process.env.SMTP_FROM || (process.env.SMTP_USER ? `Equilibra <${process.env.SMTP_USER}>` : 'Equilibra <nao-responder@equilibra.app>');
   const subject = `Convite para Pesquisa: ${surveyTitle || 'Condições de Trabalho'}`;
 
   // Se o e-mail for de teste/fictício ou se estivermos executando suíte de testes, não envia ao SMTP real
@@ -158,6 +158,12 @@ async function sendInviteEmail({ to, name, surveyTitle, link, cycle }) {
     console.log(`[EMAIL-TEST-SIMULATED] Destinatário de teste simulado: ${to} | Assunto: ${subject}`);
     return { ok: true, dryRun: true, simulated: true };
   }
+
+  const esc = (v) => String(v || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const safeName = esc(name || 'colaborador(a)');
+  const safeTitle = esc(surveyTitle);
+  const safeCycle = esc(cycle);
+  const safeLink = esc(link);
 
   const html = `
     <!DOCTYPE html>
@@ -179,15 +185,15 @@ async function sendInviteEmail({ to, name, surveyTitle, link, cycle }) {
     <body>
       <div class="card">
         <div class="logo">Equilibra</div>
-        <h1>Olá, ${name || 'colaborador(a)'}!</h1>
-        <p>Você foi convidado(a) a participar da pesquisa <strong>${surveyTitle}</strong>${cycle ? ` (${cycle})` : ''}.</p>
+        <h1>Olá, ${safeName}!</h1>
+        <p>Você foi convidado(a) a participar da pesquisa <strong>${safeTitle}</strong>${safeCycle ? ` (${safeCycle})` : ''}.</p>
         <p>Suas respostas são analisadas de forma coletiva e apoiam melhorias concretas nas condições do ambiente de trabalho.</p>
         
         <div class="btn-wrap">
-          <a href="${link}" class="btn" target="_blank" rel="noopener noreferrer">Responder Pesquisa</a>
+          <a href="${safeLink}" class="btn" target="_blank" rel="noopener noreferrer">Responder Pesquisa</a>
         </div>
 
-        <p class="link-alt">Se o botão acima não funcionar, copie e cole este endereço no seu navegador:<br><a href="${link}">${link}</a></p>
+        <p class="link-alt">Se o botão acima não funcionar, copie e cole este endereço no seu navegador:<br><a href="${safeLink}">${safeLink}</a></p>
 
         <div class="footer">
           Mensagem automática da plataforma Equilibra.<br>Cada convite é individual e de uso único.
@@ -199,7 +205,32 @@ async function sendInviteEmail({ to, name, surveyTitle, link, cycle }) {
 
   const text = `Olá, ${name || 'colaborador(a)'}!\n\nVocê foi convidado(a) a participar da pesquisa: ${surveyTitle}.\n\nPara responder, acesse o link abaixo:\n${link}\n\nSuas respostas são analisadas de forma coletiva.`;
 
-  // Tenta Gmail REST API primeiro (HTTPS, funciona no Render)
+  // 1. Provedor transacional HTTPS primário (Resend)
+  if (process.env.RESEND_API_KEY) {
+    try {
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        signal: AbortSignal.timeout(15000),
+        headers: {
+          Authorization: `Bearer ${process.env.RESEND_API_KEY.trim()}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ from, to: [to], subject, html, text })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const errMsg = data.message || data.error || `HTTP ${response.status}`;
+        console.error(`[RESEND-ERROR] Falha ao enviar para ${to}: ${errMsg}`);
+        return { ok: false, error: errMsg };
+      }
+      return { ok: true, provider: 'resend', messageId: data.id };
+    } catch (err) {
+      console.error(`[RESEND-ERROR] Falha de rede para ${to}:`, err.message);
+      return { ok: false, error: err.message };
+    }
+  }
+
+  // 2. Fallback: Gmail REST API (HTTPS)
   if (getGmailOAuth2Client()) {
     try {
       const data = await Promise.race([
