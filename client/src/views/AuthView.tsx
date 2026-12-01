@@ -133,9 +133,9 @@ export const AuthView: React.FC<AuthViewProps> = ({ initialMode = 'login', onBac
                 </span>
                 <span className="color-text-muted">{registerStep === 1 ? '50%' : '100%'}</span>
               </div>
-              <div className="w-full h-1.5 rounded-full bg-surface-subtle overflow-hidden">
+              <div className="app-progress-track is-compact" role="progressbar" aria-label="Etapa do cadastro" aria-valuemin={0} aria-valuemax={100} aria-valuenow={registerStep === 1 ? 50 : 100}>
                 <div
-                  className="h-full bg-primary transition-all duration-300"
+                  className="app-progress-fill"
                   style={{ width: registerStep === 1 ? '50%' : '100%' }}
                 />
               </div>

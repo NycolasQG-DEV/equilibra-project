@@ -33,11 +33,11 @@ const INSTRUMENT = Object.freeze({
   minimumResponses: 5,
 });
 const { REFERENCES: allReferences } = require('./surveyCatalog');
-const TEMPLATES = [require('./hseInstrument')];
+const TEMPLATES = [require('./hseInstrument'), require('./equilibraQuestionnaire')];
 const REFERENCES = allReferences.filter(row => row.id !== 'hse');
 const legacy = { ...INSTRUMENT, factors: FACTORS, instructions: 'Como você percebe o trabalho neste momento? Responda de 1 (Discordo totalmente) a 5 (Concordo totalmente).', limitation: 'Questionário exploratório legado de oito afirmações. Não é diagnóstico ou instrumento validado.', channel: 'web' };
 function instrumentForModel(model) {
-  return TEMPLATES.find(row => row.name === model) || (MODELS.includes(model) ? legacy : null);
+  return TEMPLATES.find(row => row.name === model && row.available !== false) || (MODELS.includes(model) ? legacy : null);
 }
 function surveyInstrument(survey) {
   // Never reinterpret historical responses using a newly selected template.

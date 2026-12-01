@@ -301,7 +301,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                               <strong className="text-sm font-bold">{mean.toFixed(2)}</strong>
                             </div>
                           </div>
-                          <div className="score-progress-track">
+                          <div className="score-progress-track" role="progressbar" aria-label={`Média de ${factor.label}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage}>
                             <div
                               className={`score-progress-bar ${isAttention ? 'bar-attention' : isFavorable ? 'bar-favorable' : 'bar-moderate'}`}
                               style={{ width: `${percentage}%` }}

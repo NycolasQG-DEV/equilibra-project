@@ -1308,11 +1308,37 @@
   box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.2);
 }
 
+/* ── Progress Bars ── */
+.app-progress-track,
+.delete-survey-progress {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background-color: var(--color-border-strong);
+}
+
+.app-progress-track.is-compact {
+  height: 6px;
+}
+
+.app-progress-fill,
+.delete-survey-progress-bar {
+  display: block;
+  height: 100%;
+  min-width: 0;
+  border-radius: inherit;
+  background-color: var(--color-primary);
+  transition: width 300ms var(--ease-in-out);
+}
+
 /* ── Factor Score Progress Bars (ResultsView) ── */
 .score-progress-track {
   height: 8px;
   width: 100%;
-  background-color: #E2E8F0;
+  background-color: var(--color-border-strong);
   border-radius: var(--radius-full);
   overflow: hidden;
   position: relative;
@@ -1325,6 +1351,7 @@
   border-radius: var(--radius-full);
   transition: width 0.4s cubic-bezier(0.16, 1, 0.3, 1);
   display: block;
+  min-width: 0;
 }
 
 .score-progress-bar.bar-attention {

@@ -17,6 +17,7 @@ import { EvidenceCollectionView } from './views/EvidenceCollectionView';
 import { RiskAssessmentView } from './views/RiskAssessmentView';
 import { RespondView } from './views/RespondView';
 import { LandingView } from './views/LandingView';
+import MethodologyView from './views/MethodologyView';
 import { BillingView } from './views/BillingView';
 import { get, post, del } from './core/api';
 import type { Survey, Account } from '../../types';
@@ -711,5 +712,6 @@ const RouteTransitionOverlay: React.FC<{ active: boolean }> = ({ active }) =>
 
 const container = document.getElementById('root');
 if (container) {
-  createRoot(container).render(<App />);
+  const isMethodologyPage = window.location.pathname.replace(/\/+$/, '') === '/metodologia';
+  createRoot(container).render(isMethodologyPage ? <MethodologyView /> : <App />);
 }

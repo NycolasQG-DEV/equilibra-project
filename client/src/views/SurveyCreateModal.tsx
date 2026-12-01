@@ -8,14 +8,26 @@ interface SurveyCreateModalProps {
   onSuccess: () => void;
 }
 
-const CATALOG_MODEL = {
-  id: 'hse-indicator-pt',
-  name: 'HSE — indicador de estresse (português publicado)',
-  description:
-    'Instrumento HSE sobre condições de trabalho (35 itens, 7 subescalas: Demandas, Controle, Apoio da gestão, Apoio dos colegas, Relações, Papel e Mudanças).',
-  methodologicalStatus: 'Instrumento publicado · OGL v3.0',
-  category: 'Oficial NR-1 / HSE',
-};
+const CATALOG_MODELS = [
+  {
+    id: 'hse-indicator-pt',
+    name: 'HSE — indicador de estresse (português publicado)',
+    description: 'Instrumento HSE sobre condições de trabalho, com 35 itens e 7 subescalas.',
+    methodologicalStatus: 'Texto publicado · sem validação brasileira',
+    category: 'Instrumento público · HSE',
+    warning: 'Não é adaptação brasileira validada. Consulte as fontes e limites antes de aplicar.',
+    available: true,
+  },
+  {
+    id: 'equilibra-qect',
+    name: 'Questionário Equilibra de Condições de Trabalho (QECT)',
+    description: '32 itens originais em 8 dimensões. Versão experimental para piloto e avaliação do instrumento.',
+    methodologicalStatus: 'Experimental · em desenvolvimento',
+    category: 'Método próprio · Equilibra',
+    warning: 'Questionário original em desenvolvimento. Coleta bloqueada até revisão ética aplicável e preparação de fluxo seguro de pesquisa.',
+    available: false,
+  },
+];
 
 const DURATION_OPTIONS = [
   { days: 15, label: '15 dias', desc: 'Coleta rápida' },
@@ -35,6 +47,7 @@ export const SurveyCreateModal: React.FC<SurveyCreateModalProps> = ({
   );
   const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
   const [durationDays, setDurationDays] = useState(30);
+  const [modelId, setModelId] = useState(CATALOG_MODELS[0].id);
   const [groups, setGroups] = useState<Group[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +59,7 @@ export const SurveyCreateModal: React.FC<SurveyCreateModalProps> = ({
       setCycle(`Ciclo ${new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}`);
       setSelectedGroups([]);
       setDurationDays(30);
+      setModelId(CATALOG_MODELS[0].id);
       setError(null);
       get<Group[]>('/groups')
         .then((data) => {
@@ -117,7 +131,7 @@ export const SurveyCreateModal: React.FC<SurveyCreateModalProps> = ({
       await post('/surveys', {
         title: title.trim(),
         cycle: cycle.trim(),
-        model: CATALOG_MODEL.name,
+        model: selectedModel.name,
         groupIds: selectedGroups,
         collectionChannel: 'web',
         startsAt,
@@ -142,6 +156,7 @@ export const SurveyCreateModal: React.FC<SurveyCreateModalProps> = ({
 
   const selectedGroupObjects = groups.filter((g) => selectedGroups.includes(g.id));
   const uniqueMemberCount = new Set(selectedGroupObjects.flatMap((g) => g.memberIds || [])).size;
+  const selectedModel = CATALOG_MODELS.find((item) => item.id === modelId) || CATALOG_MODELS[0];
 
   return (
     <div className="dialog-overlay" role="dialog" aria-modal="true">
@@ -159,9 +174,9 @@ export const SurveyCreateModal: React.FC<SurveyCreateModalProps> = ({
         </div>
 
         {/* Barra de progresso */}
-        <div className="w-full h-1 bg-surface-subtle">
+        <div className="app-progress-track is-compact" role="progressbar" aria-label="Etapa da pesquisa" aria-valuemin={0} aria-valuemax={100} aria-valuenow={(step / 3) * 100}>
           <div
-            className="h-full bg-primary transition-all duration-300"
+            className="app-progress-fill"
             style={{ width: `${(step / 3) * 100}%` }}
           />
         </div>
@@ -221,15 +236,22 @@ export const SurveyCreateModal: React.FC<SurveyCreateModalProps> = ({
             <div className="space-y-4" data-tour="survey-step-2">
               <div>
                 <label className="label text-xs font-semibold block mb-1.5">Instrumento Aplicado</label>
+                <select className="input w-full text-sm mb-3" value={modelId} onChange={(event) => setModelId(event.target.value)}>
+                  {CATALOG_MODELS.map((model) => <option key={model.id} value={model.id} disabled={model.available === false}>{model.name}{model.available === false ? ' · indisponível' : ''}</option>)}
+                </select>
                 <div className="card p-3.5 border border-primary bg-primary-subtle/20">
                   <div className="flex items-center justify-between mb-1">
-                    <span className="badge badge-neutral text-[10px]">{CATALOG_MODEL.category}</span>
-                    <span className="badge badge-primary text-[10px]">{CATALOG_MODEL.methodologicalStatus}</span>
+                    <span className="badge badge-neutral text-[10px]">{selectedModel.category}</span>
+                    <span className="badge badge-primary text-[10px]">{selectedModel.methodologicalStatus}</span>
                   </div>
-                  <h4 className="font-semibold text-xs mb-1 text-primary">{CATALOG_MODEL.name}</h4>
+                  <h4 className="font-semibold text-xs mb-1 text-primary">{selectedModel.name}</h4>
                   <p className="text-[11px] color-text-secondary m-0 leading-snug">
-                    {CATALOG_MODEL.description}
+                    {selectedModel.description}
                   </p>
+                  <p className="text-[11px] color-text-secondary mt-2 mb-0 leading-snug">{selectedModel.warning}</p>
+                  <a href="/metodologia" target="_blank" rel="noreferrer" className="inline-block mt-2 text-[11px] text-primary underline">
+                    Ver fonte, licença e limites
+                  </a>
                 </div>
               </div>
 

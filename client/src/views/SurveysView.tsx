@@ -273,8 +273,8 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
                     {detailLoading ? 'Carregando...' : `${answered} de ${invited} respostas (${rate}%)`}
                   </span>
                 </div>
-                <div className="w-full h-2 rounded-full bg-surface-subtle overflow-hidden">
-                  <div className="h-full bg-primary transition-all duration-300" style={{ width: `${rate}%` }} />
+                <div className="app-progress-track" role="progressbar" aria-label="Adesão da coleta" aria-valuemin={0} aria-valuemax={100} aria-valuenow={rate}>
+                  <div className="app-progress-fill" style={{ width: `${rate}%` }} />
                 </div>
               </div>
 
@@ -495,7 +495,7 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
                   <span>Aguarde para confirmar:</span>
                   <strong className="badge badge-neutral">{deleteSecondsLeft}s</strong>
                 </div>
-                <div className="delete-survey-progress">
+                <div className="delete-survey-progress" role="progressbar" aria-label="Tempo restante para confirmar exclusão" aria-valuemin={0} aria-valuemax={100} aria-valuenow={deleteProgress}>
                   <div
                     className="delete-survey-progress-bar"
                     style={{ width: `${deleteProgress}%` }}

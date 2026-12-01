@@ -526,7 +526,13 @@ function generatePdf(report, user = {}) {
 
           // Barrinha gráfica vetorizada
           const barWidth = Math.max(2, Math.min(60, (f.average / 5) * 60));
-          const barColor = f.level === 'adequado' ? '#166534' : (f.level === 'cuidado' ? '#854d0e' : '#991b1b');
+          const barColor = f.level === 'adequado'
+            ? '#166534'
+            : f.level === 'cuidado'
+              ? '#854d0e'
+              : f.level === 'atencao'
+                ? '#991b1b'
+                : '#64748b';
           doc.rect(285, curY + 6, barWidth, 7).fill(barColor);
 
           doc.fillColor(barColor).font('Helvetica-Bold').text(toAsciiSafe(f.levelLabel), 350, curY + 6);

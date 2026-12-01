@@ -27,8 +27,8 @@ const definitions = [
   [
     'demandas',
     'Exigências Psicológicas & Carga de Trabalho',
-    'Investigação aprofundada de volume quantitativo, ritmo acelerado, exigências cognitivas, demandas emocionais e recuperação pós-jornada. Dimensões inspiradas no modelo COPSOQ (Copenhagen Psychosocial Questionnaire).',
-    'copsoq',
+    'Roteiro próprio e exploratório sobre volume, ritmo, exigências cognitivas, demandas emocionais e recuperação. Não reproduz nem equivale ao COPSOQ.',
+    'demandas-trabalho',
     'Carga de Trabalho & Ritmo',
     [
       ['volume_quantitativo', 'Volume quantitativo', 'Consigo concluir minhas tarefas dentro do horário sem acúmulo contínuo de trabalho pendente.'],
@@ -42,9 +42,9 @@ const definitions = [
   ],
   [
     'autonomia',
-    'Segurança Psicológica & Autonomia no Trabalho (Edmondson, 1999)',
-    'Medição da segurança para expressar divergências, assumir riscos calculados, clareza de autonomia decisória e proteção contra sabotagem. Baseado na escala de Edmondson (1999) com adaptação para o contexto brasileiro.',
-    'psych-safety',
+    'Escuta sobre Segurança Psicológica & Autonomia',
+    'Roteiro próprio e exploratório sobre expressão de opiniões, tratamento de erros, diferenças, autonomia e apoio. Não reproduz nem equivale a escala psicométrica de terceiros.',
+    'escuta-autonomia',
     'Clima & Cultura Organizacional',
     [
       ['expressao_segura', 'Voz e expressão segura', 'Nesta equipe, posso expressar opiniões divergentes ou preocupações sem medo de julgamento.'],
@@ -73,9 +73,9 @@ const definitions = [
   ],
   [
     'respeito',
-    'Prevenção ao Assédio & Canal Ético',
-    'Auditoria e percepção de respeito, prevenção ao assédio e canais confidenciais (alinhado à Lei 14.457/22).',
-    'assedio-compliance',
+    'Escuta sobre Respeito e Canais de Apoio',
+    'Roteiro próprio e exploratório sobre respeito interpessoal, prevenção e conhecimento dos canais internos. Não é auditoria, canal de denúncia nem certificação legal.',
+    'respeito-canais',
     'Cultura de Respeito',
     [
       ['tratamento_digno', 'Cultura de civilidade', 'O tratamento cotidiano entre colegas e lideranças é pautado pela dignidade e respeito.'],
@@ -88,10 +88,10 @@ const definitions = [
   ],
   [
     'jornada',
-    'Triagem de Exaustão & Burnout Ocupacional (modelo MBI)',
-    'Triagem das 3 dimensões clássicas de Burnout — exaustão, cinismo/distanciamento e autoeficácia — com base no modelo teórico de Maslach & Leiter (MBI). Inclui avaliação de risco previdenciário (NTEP/FAP) associado à sobrecarga e jornada.',
-    'burnout',
-    'Saúde Ocupacional & Burnout',
+    'Escuta sobre Jornada, Recuperação e Bem-Estar no Trabalho',
+    'Roteiro próprio e exploratório sobre recuperação após a jornada, energia e percepção do trabalho. Não avalia ou diagnostica burnout e não reproduz o MBI.',
+    'jornada-recuperacao',
+    'Jornada & Recuperação',
     [
       ['energia_vital', 'Disposição e energia', 'Termino a jornada de trabalho com energia suficiente para minha vida pessoal e familiar.'],
       ['desconexao_mental', 'Desconexão pós-jornada', 'Consigo me desligar mentalmente das obrigações profissionais fora do horário de trabalho.'],
@@ -150,7 +150,7 @@ const TEMPLATES = definitions.map(([id, name, description, dashboardType, catego
   name,
   description,
   version: 2,
-  author: 'Equilibra Saúde Ocupacional',
+  author: 'Equilibra',
   methodologicalStatus: 'exploratorio',
   available: true,
   validated: false,
@@ -161,10 +161,10 @@ const TEMPLATES = definitions.map(([id, name, description, dashboardType, catego
   dashboardType,
   minimumResponses: 5,
   channel: 'web',
-  status: 'Roteiro Estruturado de Triagem (NR-1 / GRO)',
+  status: 'Roteiro exploratório próprio · não validado',
   instructions: 'Considere as condições do seu trabalho nas últimas quatro semanas. Responda de 1 (Discordo totalmente / Nunca) a 5 (Concordo totalmente / Sempre). Suas respostas são anônimas e agregadas com quórum protegido.',
-  limitation: 'Instrumento de triagem exploratória para identificação de perigos e escuta dos trabalhadores conforme diretrizes da NR-1 / Portaria MTE. Não substitui consulta médica, diagnóstico individual ou avaliação ergonômica formal (AEP/AET).',
-  sources: [{ title: 'Orientações GRO/PGR — MTE', url: MTE }, { title: 'Orientações para pesquisas — HSE', url: HSE }],
+  limitation: 'Roteiro exploratório próprio, sem validação psicométrica ou padronização nacional. Não é teste psicológico, diagnóstico, auditoria legal ou substituto da avaliação técnica (AEP/AET).',
+  sources: [{ title: 'Orientações GRO/PGR — MTE (referência regulatória geral)', url: MTE }],
   factors,
 }));
 
@@ -174,7 +174,8 @@ const REFERENCES = [
   ['eet', 'Escala de Estresse no Trabalho (EET)', 'Estresse ocupacional, com estudo brasileiro de validação. Complementar à investigação das condições e dos fatores de risco.', 'Confirmar versão completa ou reduzida, direitos e condições de aplicação; não interpretar como diagnóstico clínico.', 'https://www.scielo.br/j/epsic/a/MRLmmQhyZQjWcN4DPffTBbq/?lang=pt'],
   ['eaepcl', 'Escala de Estressores Psicossociais no Contexto Laboral', 'Instrumento brasileiro com evidências de validade sobre estressores no contexto de trabalho.', 'Conferir versão, condições de uso e pontuação das dimensões. A evidência publicada não valida adaptações feitas pela plataforma.', 'https://www.scielo.br/j/prc/a/Yg6GQysjkJrPB6jxVbmD6xj/?lang=pt'],
   ['copsoq', 'COPSOQ II / III', 'Exigências, organização, relações, liderança e outras dimensões psicossociais.', 'Selecionar versão brasileira específica e contatar a rede nacional conforme diretrizes. Implementar itens e cálculos integrais da versão autorizada.', 'https://www.copsoq-network.org/licence-guidelines-and-questionnaire'],
-  ['hse', 'HSE Management Standards Indicator Tool', '35 itens sobre demandas, controle, apoio, relações, papel e mudanças.', 'Conferir versão em português, contexto de aplicação e pontuação, incluindo inversões. Implementação oficial ainda não habilitada.', HSE],
+  ['icaobr', 'Indicadores das Características do Ambiente Organizacional (ICAO-25)', 'Adaptação brasileira relacionada à versão curta do indicador HSE; estudo de 2020 reuniu evidências de validade para 25 itens.', 'Direito de distribuição e uso dentro de SaaS não confirmado. Não habilitar até confirmação escrita e implementação fiel da versão estudada.', 'https://pepsic.bvsalud.org/scielo.php?pid=S1984-66572020000300012&script=sci_abstract'],
+  ['hse', 'HSE Management Standards Indicator Tool', '35 itens sobre demandas, controle, apoio, relações, papel e mudanças.', 'Versão portuguesa publicada, licenciada sob OGL v3.0 e habilitada. Não é adaptação brasileira validada nem certificação NR-1.', HSE],
   ['jcq', 'JCQ / JCQ2', 'Modelo demanda–controle–apoio social.', 'Solicitar condições de licença ao JCQ Center e selecionar versão e regras de pontuação.', 'https://www.jcqcenter.com/license/'],
   ['jss', 'Job Stress Scale (JSS)', 'Versão resumida do modelo demanda–controle–apoio, com estudo de adaptação brasileira.', 'Confirmar direitos da versão, itens e pontuação. Não confundir com aplicação completa do JCQ.', 'https://doi.org/10.1590/S0034-89102004000200003'],
   ['eri', 'Effort–Reward Imbalance (ERI)', 'Desequilíbrio esforço–recompensa e sobrecomprometimento.', 'Uso comercial requer autorização do titular; implementar a razão esforço/recompensa e correções da versão escolhida.', 'https://www.uniklinik-duesseldorf.de/patienten-besucher/klinikeninstitutezentren/institut-fuer-medizinische-soziologie/das-institut/forschung/the-eri-model-stress-and-health/eri-questionnaires/questionnaires-download'],

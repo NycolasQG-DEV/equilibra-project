@@ -154,11 +154,12 @@ export const LandingView: React.FC<LandingViewProps> = ({ onGoToAuth }) => {
           <div className="space-y-2">
             <h3 className="font-semibold text-base m-0 flex items-center gap-2">
               <i className="fa-solid fa-clipboard-check text-primary" aria-hidden="true" />
-              HSE-IT Validado
+              Método e fontes abertos
             </h3>
             <p className="text-xs color-text-secondary leading-relaxed m-0">
-              Estrutura validada para rastreamento psicossocial (exigências, ritmo, autonomia, apoio, assédio) pronta para compor o inventário do PGR.
+              Consulte origem, licença, evidências e limites dos roteiros e do indicador HSE. Questionários apoiam a avaliação técnica; não certificam conformidade.
             </p>
+            <a href="/metodologia" className="text-xs text-primary underline">Ver metodologia e permissões</a>
           </div>
           <div className="space-y-2">
             <h3 className="font-semibold text-base m-0 flex items-center gap-2">
@@ -227,6 +228,7 @@ export const LandingView: React.FC<LandingViewProps> = ({ onGoToAuth }) => {
           Equilibra — Plataforma de Apoio à Gestão de Riscos Psicossociais (NR-1 / NR-17).
         </p>
         <div className="flex items-center justify-center gap-4">
+          <a href="/metodologia" className="underline color-text-secondary hover:color-text-primary">Metodologia e fontes</a>
           <button
             type="button"
             className="underline bg-transparent border-0 p-0 cursor-pointer color-text-secondary hover:color-text-primary text-xs"

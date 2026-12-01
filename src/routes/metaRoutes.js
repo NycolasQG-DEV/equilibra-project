@@ -15,7 +15,7 @@ const router = express.Router();
 router.get('/meta', protectedRoute, (req, res) =>
   res.json({
     factors: FACTORS,
-    models: TEMPLATES.map((row) => row.name),
+    models: TEMPLATES.filter((row) => row.available !== false).map((row) => row.name),
     templates: TEMPLATES,
     references: REFERENCES,
     collectionChannel: 'web',

@@ -428,9 +428,9 @@ export const OrganizationView: React.FC = () => {
                 <i className="fa-solid fa-xmark" aria-hidden="true" />
               </button>
             </div>
-            <div className="w-full h-1 bg-surface-subtle">
+            <div className="app-progress-track is-compact" role="progressbar" aria-label="Etapa de cadastro do colaborador" aria-valuemin={0} aria-valuemax={100} aria-valuenow={memberStep === 1 ? 50 : 100}>
               <div
-                className="h-full bg-primary transition-all duration-300"
+                className="app-progress-fill"
                 style={{ width: memberStep === 1 ? '50%' : '100%' }}
               />
             </div>

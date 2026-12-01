@@ -386,6 +386,7 @@ function _buildTendencias(report) {
  */
 function generateContextualInsights(report) {
   if (!report?.published) return null;
+  if (report.instrument?.interpretationMode === 'descriptive-only') return null;
 
   const rawFactors = report.factors || report.result || [];
   if (!Array.isArray(rawFactors) || !rawFactors.length) return null;

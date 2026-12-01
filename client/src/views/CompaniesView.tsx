@@ -447,9 +447,9 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
                 <i className="fa-solid fa-xmark" aria-hidden="true" />
               </button>
             </div>
-            <div className="w-full h-1 bg-surface-subtle">
+            <div className="app-progress-track is-compact" role="progressbar" aria-label="Etapa de cadastro da empresa" aria-valuemin={0} aria-valuemax={100} aria-valuenow={(step / 3) * 100}>
               <div
-                className="h-full bg-primary transition-all duration-300"
+                className="app-progress-fill"
                 style={{ width: `${(step / 3) * 100}%` }}
               />
             </div>

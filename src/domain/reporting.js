@@ -155,7 +155,9 @@ function partitionSegments({ segments = [], responses = [], minResults = DEFAULT
   const finalBuckets = buckets.map(bucket => {
     const bucketAggregate = aggregate(bucket.responses, instrument) || [];
     const factors = bucketAggregate.map(item => {
-      const classification = classifyFactor(item.average);
+      const classification = instrument.interpretationMode === 'descriptive-only'
+        ? null
+        : classifyFactor(item.average);
       return {
         key: item.key,
         label: item.label,
@@ -490,12 +492,14 @@ function buildCycleReport({
 
   if (isPublished && Array.isArray(rawAggregate)) {
     result = rawAggregate;
-    if (rawAggregate.length > 0) {
+    if (rawAggregate.length > 0 && instrument.interpretationMode !== 'descriptive-only') {
       const sum = rawAggregate.reduce((acc, f) => acc + (f.average || 0), 0);
       generalAverage = Math.round((sum / rawAggregate.length) * 100) / 100;
     }
     factors = rawAggregate.map(row => {
-      const classification = classifyFactor(row.average);
+      const classification = instrument.interpretationMode === 'descriptive-only'
+        ? null
+        : classifyFactor(row.average);
       return {
         key: row.key,
         label: row.label,
@@ -503,9 +507,9 @@ function buildCycleReport({
         mean: row.average,  // alias para compatibilidade com contratos do frontend
         n: responses.length,
         level: classification?.level || 'unclassified',
-        levelLabel: classification?.label || 'Sem faixa',
-        levelIcon: classification?.icon || '�',
-        disclaimer: classification?.disclaimer || REFERENCE_BANDS_CONFIG.disclaimer,
+        levelLabel: classification?.label || (instrument.interpretationMode === 'descriptive-only' ? 'Descritivo · sem faixa' : 'Sem faixa'),
+        levelIcon: classification?.icon || '—',
+        disclaimer: classification?.disclaimer || (instrument.interpretationMode === 'descriptive-only' ? instrument.limitation : REFERENCE_BANDS_CONFIG.disclaimer),
         delta: null,
         trend: null,
         previousAverage: null
@@ -527,7 +531,9 @@ function buildCycleReport({
     comparable: false,
     previousId: null,
     previousCycle: null,
-    reason: 'Nenhum ciclo anterior compatível selecionado.',
+    reason: instrument.interpretationMode === 'descriptive-only'
+      ? 'Comparações não habilitadas para esta versão experimental.'
+      : 'Nenhum ciclo anterior compatível selecionado.',
     factors: null
   };
 
@@ -542,7 +548,7 @@ function buildCycleReport({
   };
 
   // Encontra o relatório anterior compatível mais recente
-  if (isPublished && Array.isArray(previousReports)) {
+  if (isPublished && instrument.interpretationMode !== 'descriptive-only' && Array.isArray(previousReports)) {
     const candidates = previousReports
       .filter(r =>
         r.published &&
@@ -609,7 +615,7 @@ function buildCycleReport({
 
   // Séries históricas por fator para gráficos
   const historicalSeries = {};
-  if (isPublished && Array.isArray(previousReports)) {
+  if (isPublished && instrument.interpretationMode !== 'descriptive-only' && Array.isArray(previousReports)) {
     const compatibleHistory = previousReports
       .filter(r =>
         r.published &&
@@ -647,7 +653,20 @@ function buildCycleReport({
 
   // 2.7 Resumo determinístico por regra
   const summary = isPublished
-    ? generateRuleBasedSummary({ factors, comparison, segmentation: partition, participation, instrument })
+    ? instrument.interpretationMode === 'descriptive-only'
+      ? {
+          highlights: [{ type: 'neutral', text: 'Resultados exibem médias descritivas por dimensão. Este questionário está em desenvolvimento; não há pontos de corte, classificação de risco ou diagnóstico.' }],
+          text: 'Resultados descritivos para avaliação do questionário. Não representam classificação de risco, diagnóstico, laudo ou comprovação de conformidade.',
+          factorsInAttentionCount: 0,
+          factorsInCareCount: 0,
+          factorsInAdequateCount: 0,
+          bestFactor: null,
+          worstFactor: null,
+          greatestImprovement: null,
+          greatestDecline: null,
+          disclaimer: instrument.limitation,
+        }
+      : generateRuleBasedSummary({ factors, comparison, segmentation: partition, participation, instrument })
     : null;
 
   // Insights contextuais  converte dados brutos em diagn�stico significativo por tipo de instrumento
@@ -706,7 +725,8 @@ function buildCycleReport({
       id: instrument.id,
       name: instrument.name,
       version: instrument.version,
-      validated: Boolean(instrument.validated)
+      validated: Boolean(instrument.validated),
+      validationStatus: instrument.validationStatus || (instrument.validated ? 'validado' : 'não validado'),
     },
     audienceFingerprint: survey.audienceFingerprint || null,
     methodology: methodologyText,
@@ -717,6 +737,7 @@ function buildCycleReport({
       version: instrument.version,
       factorsCount: instrument.factors?.length || 0,
       limitation: instrument.limitation,
+      interpretationMode: instrument.interpretationMode || 'operational-reference',
       attribution: instrument.attribution || null,
       sources: instrument.sources || [],
       disclaimer: 'Este relatório tem finalidade descritiva e preventiva no âmbito das ações de SST da organização. Não constitui laudo técnico, diagnóstico clínico ou comprovação isolada de conformidade com a NR-1.',

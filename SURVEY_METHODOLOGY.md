@@ -1,14 +1,14 @@
 # Metodologia de Pesquisa, Modelos e Proteção de Sigilo — Equilibra
 
-Revisão técnica atualizada em consonância com as exigências da NR-1 / PGR (Gerenciamento de Riscos Ocupacionais).
+Revisão metodológica. O uso de questionário, isoladamente, não comprova conformidade com NR-1/PGR.
 
 ---
 
-## 1. Catálogo de Modelos Disponíveis
+## 1. Catálogo e status de disponibilidade
 
-A plataforma oferece **10 modelos de pesquisa** selecionáveis no momento da criação do ciclo:
+O fluxo atual disponibiliza o indicador HSE. O QECT Equilibra v0.1 é um protótipo original não habilitado para coleta, enquanto aguarda avaliação ética aplicável e um fluxo seguro para pesquisa. Os demais roteiros próprios listados permanecem no catálogo técnico e não estão habilitados para novas coletas.
 
-### 1.1 Nove Modelos Exploratórios Próprios
+### 1.1 Nove Roteiros Exploratórios Próprios (não habilitados)
 Roteiros estruturados em escala Likert de 1 a 5 (1 = Percepção muito desfavorável a 5 = Percepção muito favorável):
 1. **Organização e Condições de Trabalho (12 afirmações):** Avaliação geral do ambiente, ferramentas, demandas e relações.
 2. **Demandas, Ritmo e Carga (6 afirmações):** Ritmo de trabalho, pressão temporal e equilíbrio físico/mental.
@@ -45,6 +45,15 @@ A média de cada subescala é calculada individualmente por participante e, post
 - **Relações:** Itens 5, 14, 21, 34.
 - **Papel:** Itens 1, 4, 11, 13, 17.
 - **Mudanças:** Itens 26, 28, 32.
+
+### 1.3 Questionário Equilibra de Condições de Trabalho (QECT — 32 itens)
+
+Versão autoral **0.1.0-desenvolvimento**, com oito dimensões iniciais e quatro itens por dimensão. O protótipo permanece bloqueado para coleta.
+
+- Escala única de frequência: Nunca, Raramente, Às vezes, Frequentemente, Sempre.
+- Relatório apresenta apenas médias descritivas por dimensão. Não calcula score global, faixas, semáforos, tendências, diagnósticos ou recomendações automáticas.
+- O instrumento ainda não foi submetido à validação psicométrica. O piloto não sustenta alegação de validade ou conformidade regulatória.
+- Etapas propostas: revisão de conteúdo, entrevistas cognitivas, piloto operacional, avaliação ética aplicável, estudo psicométrico e confirmação em amostra independente. Detalhes em `QECT_VALIDATION_PROTOCOL.md`.
 
 ---
 

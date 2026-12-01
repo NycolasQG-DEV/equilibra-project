@@ -21,6 +21,17 @@ function aggregate(responses, instrument = { ...INSTRUMENT, factors: FACTORS }) 
       average: Math.round(100 * responses.reduce((total, row) => total + items.reduce((sum, item) => sum + (reverseItems.includes(item) ? 6 - row.answers[`hse_${item}`] : row.answers[`hse_${item}`]), 0) / items.length, 0) / responses.length) / 100,
     }));
   }
+  if (instrument.scoring?.type === 'equilibra-descriptive-subscales-v1') {
+    const { dimensions } = instrument.scoring;
+    return dimensions.map(([key, label, itemKeys]) => ({
+      key,
+      label,
+      average: Math.round(100 * responses.reduce(
+        (total, row) => total + itemKeys.reduce((sum, itemKey) => sum + row.answers[itemKey], 0) / itemKeys.length,
+        0,
+      ) / responses.length) / 100,
+    }));
+  }
   return factors.map(([key, label]) => ({
     key,
     label,

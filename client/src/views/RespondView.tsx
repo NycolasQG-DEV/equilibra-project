@@ -19,7 +19,7 @@ export interface RespondViewProps {
 interface SurveyData {
   title: string;
   model: string;
-  instrument: { id: string; version: string; name: string };
+  instrument: { id: string; version: string; name: string; validated?: boolean };
   instructions?: string;
   limitation?: string;
   options: string[];
@@ -52,6 +52,8 @@ export const RespondView: React.FC<RespondViewProps> = ({
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [mode, setMode] = useState<'dialogue' | 'standard'>('dialogue');
   const [displayedText, setDisplayedText] = useState('');
+  const [methodologyNotice, setMethodologyNotice] = useState('');
+  const [surveyInstructions, setSurveyInstructions] = useState('');
 
   const cardRef = useRef<HTMLDivElement>(null);
   const optionsRef = useRef<HTMLDivElement>(null);
@@ -78,6 +80,10 @@ export const RespondView: React.FC<RespondViewProps> = ({
         const data = await get<SurveyData>(`/respond/${token}`);
         if (data && Array.isArray(data.factors)) {
           setSurveyTitle(data.title || 'Pesquisa de Escuta Ativa');
+          if (data.instrument?.validated === false) {
+            setMethodologyNotice(data.limitation || 'Este instrumento ainda não foi validado.');
+          }
+          setSurveyInstructions(data.instructions || '');
           if (Array.isArray(data.options) && data.options.length > 0) {
             setOptionsList(data.options);
           }
@@ -267,6 +273,13 @@ export const RespondView: React.FC<RespondViewProps> = ({
             Este espaço é dedicado a ouvir sua percepção sobre a rotina de trabalho.
             Suas respostas são <strong>estritamente confidenciais</strong> e serão consolidadas apenas em médias coletivas.
           </p>
+          {surveyInstructions && <p className="text-xs color-text-secondary mb-4 leading-relaxed">{surveyInstructions}</p>}
+
+          {methodologyNotice && (
+            <div className="alert alert-warning mb-4 text-xs text-left" role="note">
+              <strong>Informação metodológica.</strong> {methodologyNotice}
+            </div>
+          )}
 
           <div className="bg-surface-subtle p-4 rounded-lg text-left text-xs color-text-secondary mb-6 space-y-2">
             <p>
@@ -275,7 +288,7 @@ export const RespondView: React.FC<RespondViewProps> = ({
             </p>
             <p>
               <i className="fa-solid fa-clock mr-2 text-primary" aria-hidden="true" />
-              <strong>Rápido:</strong> São apenas {questions.length} perguntas, levando cerca de 3 a 5 minutos.
+              <strong>Questionário:</strong> {questions.length} perguntas. Reserve tempo para responder com calma.
             </p>
           </div>
 
@@ -362,9 +375,9 @@ export const RespondView: React.FC<RespondViewProps> = ({
             {currentStep + 1} de {questions.length} ({progressPercent}%)
           </span>
         </div>
-        <div className="w-full bg-border rounded-full h-2 overflow-hidden">
+        <div className="app-progress-track" role="progressbar" aria-label="Progresso das respostas" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent}>
           <div
-            className="bg-primary h-2 rounded-full transition-all duration-300"
+            className="app-progress-fill"
             style={{ width: `${progressPercent}%` }}
           />
         </div>
