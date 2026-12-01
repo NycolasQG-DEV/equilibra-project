@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/index.css';
 import { Shell } from './components/Shell';
@@ -107,6 +107,27 @@ const App: React.FC = () => {
     () => (new URLSearchParams(window.location.search).get('tab') === 'billing' || initialUrl.route === 'planos' ? 'billing' : 'account'),
   );
   const [surveyGuardToast, setSurveyGuardToast] = useState<string | null>(null);
+  const [surveysLoading, setSurveysLoading] = useState(true);
+  const [routeTransitioning, setRouteTransitioning] = useState(false);
+  const previousLocationRef = useRef(`${initialUrl.route}:${initialUrl.targetId || ''}`);
+  const routeTransitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const currentLocation = `${route}:${selectedReportId || ''}`;
+    if (previousLocationRef.current === currentLocation) return;
+
+    previousLocationRef.current = currentLocation;
+    setRouteTransitioning(true);
+    if (routeTransitionTimerRef.current) clearTimeout(routeTransitionTimerRef.current);
+    routeTransitionTimerRef.current = setTimeout(() => {
+      setRouteTransitioning(false);
+      routeTransitionTimerRef.current = null;
+    }, 240);
+
+    return () => {
+      if (routeTransitionTimerRef.current) clearTimeout(routeTransitionTimerRef.current);
+    };
+  }, [route, selectedReportId]);
 
   // ───── 1. Ouvir evento de navegação nativa do navegador (Popstate / Voltar / Avançar) ─────
   useEffect(() => {
@@ -179,11 +200,14 @@ const App: React.FC = () => {
 
   // ───── 3. Carregar surveys e organizações ─────
   const loadSurveys = useCallback(async () => {
+    setSurveysLoading(true);
     try {
       const data = await get<Survey[]>('/surveys');
       if (Array.isArray(data)) setSurveys(data);
     } catch {
       // Silencioso
+    } finally {
+      setSurveysLoading(false);
     }
   }, []);
 
@@ -353,35 +377,41 @@ const App: React.FC = () => {
   // ───── Onboarding Contextual Obrigatório ─────
   if (needsOnboarding || route === 'onboarding') {
     return (
-      <OnboardingView
-        initialCompanyName={user?.companyName || ''}
-        onComplete={async () => {
-          setNeedsOnboarding(false);
-          await loadOrganizations();
-          navigateTo('empresas');
-        }}
-        onSkip={async () => {
-          sessionStorage.setItem('equilibra_onboarding_skipped', 'true');
-          setNeedsOnboarding(false);
-          await loadOrganizations();
-          navigateTo('empresas');
-        }}
-      />
+      <>
+        <OnboardingView
+          initialCompanyName={user?.companyName || ''}
+          onComplete={async () => {
+            setNeedsOnboarding(false);
+            await loadOrganizations();
+            navigateTo('empresas');
+          }}
+          onSkip={async () => {
+            sessionStorage.setItem('equilibra_onboarding_skipped', 'true');
+            setNeedsOnboarding(false);
+            await loadOrganizations();
+            navigateTo('empresas');
+          }}
+        />
+        <RouteTransitionOverlay active={routeTransitioning} />
+      </>
     );
   }
 
   // ───── Menu de Empresas (fora do painel principal) ─────
   if (route === 'empresas') {
     return (
-      <CompaniesView
-        activeOrgId={activeOrgId}
-        user={user}
-        canReturnToPanel={hasEnteredPanel && Boolean(activeOrgId)}
-        onSelectCompany={handleSelectCompany}
-        onReturnToPanel={() => navigateTo('hoje')}
-        onOrganizationsChanged={loadOrganizations}
-        onLogout={handleLogout}
-      />
+      <>
+        <CompaniesView
+          activeOrgId={activeOrgId}
+          user={user}
+          canReturnToPanel={hasEnteredPanel && Boolean(activeOrgId)}
+          onSelectCompany={handleSelectCompany}
+          onReturnToPanel={() => navigateTo('hoje')}
+          onOrganizationsChanged={loadOrganizations}
+          onLogout={handleLogout}
+        />
+        <RouteTransitionOverlay active={routeTransitioning} />
+      </>
     );
   }
 
@@ -402,6 +432,7 @@ const App: React.FC = () => {
         return (
           <SurveysView
             surveys={surveys}
+            isLoading={surveysLoading}
             selectedSurveyId={selectedReportId}
             onBackToList={() => navigateTo('pesquisas')}
             onSurveysChanged={loadSurveys}
@@ -651,6 +682,7 @@ const App: React.FC = () => {
         <div className="shell-route-transition" key={`${activeOrgId || 'root'}:${route}:${selectedReportId || ''}`}>
           {renderView()}
         </div>
+        <RouteTransitionOverlay active={routeTransitioning} />
       </Shell>
 
       <SurveyCreateModal
@@ -668,6 +700,14 @@ const App: React.FC = () => {
     </>
   );
 };
+
+const RouteTransitionOverlay: React.FC<{ active: boolean }> = ({ active }) =>
+  active ? (
+    <div className="route-transition-overlay" role="status" aria-live="polite" aria-label="Carregando página">
+      <LoadingSpinner size="md" />
+      <span className="sr-only">Carregando página</span>
+    </div>
+  ) : null;
 
 const container = document.getElementById('root');
 if (container) {

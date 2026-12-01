@@ -491,6 +491,17 @@
   padding: 0;
 }
 
+.route-transition-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--color-bg) 72%, transparent);
+  backdrop-filter: blur(2px);
+}
+
 .shell-route-transition {
   animation: shell-route-enter 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }

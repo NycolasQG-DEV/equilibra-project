@@ -151,7 +151,10 @@ export const BillingView: React.FC = () => {
         </div>
       )}
 
-      {activeSub && (
+      {loading && (
+        <div className="skeleton h-24 rounded-xl" aria-hidden="true" />
+      )}
+      {!loading && activeSub && (
         <div className="card p-5 bg-surface border border-success-border flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
             <span className="badge badge-success text-[10px]">Assinatura Ativa</span>
@@ -182,6 +185,11 @@ export const BillingView: React.FC = () => {
       )}
 
       {/* Grid de Planos */}
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6" role="status" aria-label="Carregando planos">
+          {[1, 2, 3].map((index) => <div key={index} className="skeleton h-64 rounded-xl" />)}
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {(data?.plans || []).map((plan) => {
           const isCurrent = activeSub?.plan?.id === plan.id;
@@ -221,9 +229,10 @@ export const BillingView: React.FC = () => {
           );
         })}
       </div>
+      )}
 
       {/* Histórico de Assinaturas / Checkouts */}
-      {(data?.subscriptions || []).length > 0 && (
+      {!loading && (data?.subscriptions || []).length > 0 && (
         <div className="card p-5 bg-surface border border-border space-y-3">
           <h3 className="font-semibold text-sm m-0">Histórico de Assinaturas & Checkouts</h3>
           <div className="space-y-2">
