@@ -1,113 +1,123 @@
-# Equilibra Web — Plataforma de Escuta e Gestão NR-1 / SST
-
-Plataforma web SaaS para a equipe interna de RH e Segurança e Saúde no Trabalho (SST) organizar a escuta confidencial sobre condições de trabalho e fatores psicossociais, transformar dados coletivos em relatórios técnicos auditáveis e gerir planos de ação contínuos no âmbito da NR-1 / PGR.
-
----
-
-## 1. Visão Geral e Pilares
-
-1. **Privacidade e Sigilo Estatístico por Desenho ($N \ge 5$):**
-   - Nenhuma média, percentual ou distribuição é divulgada para amostras com menos de 5 respondentes validados.
-   - Partição determinística de segmentos: áreas com $n < 5$ são agrupadas automaticamente em *"Demais áreas (agrupadas)"* para impedir identificação de indivíduos por exclusão.
-   - Supressão preventiva por sobreposição residual: previne inferência quando ciclos sucessivos têm públicos quase idênticos (diferença $< 5$).
-2. **Conformidade Técnica com a NR-1 / PGR:**
-   - Termo formal de aceite técnico por Engenheiro(a) de Segurança ou Médico(a) do Trabalho com hash de integridade e registro auditado.
-   - Instrumentos psicossociais estruturados (incluindo modelo oficial HSE de 35 itens com inversões de escala calculadas no servidor).
-   - Trilha de auditoria encadeada por hash SHA-256 para eventos de gestão, exportação e aceite.
-3. **Decisão Operacional Ágil:**
-   - Cockpit *"Hoje"* com fila de triagem prioritária baseada em 5 condições operacionais e gráficos de tendência.
-   - Gestão integrada de planos de ação (5W2H) com acompanhamento de prazos, anexação de evidências e revisão de eficácia.
-4. **Exportação Regulatória em 4 Formatos:**
-   - **PDF:** Relatório vetorial diagramado com hash SHA-256, cabeçalho institucional e disclaimers regulamentares.
-   - **Excel (.xlsx):** Pasta de trabalho com 7 abas detalhadas (Resumo, Fatores, Distribuição, Segmento x Fator, Participação, Comparação, Metodologia) e exportação consolidada do histórico da empresa.
-   - **CSV:** Codificado em UTF-8 com BOM e separador `;` para compatibilidade imediata com Microsoft Excel em português.
-   - **JSON:** Exportação sanitizada de auditoria estruturada para integração com sistemas internos.
+<div align="center">
+  <img src="client/public/equilibra-mark.svg" alt="Símbolo Equilibra" width="92">
+  <h1>Equilibra</h1>
+  <p><strong>Escuta que vira ação.</strong><br>
+  Uma plataforma para organizar ciclos de pesquisa, compreender sinais psicossociais e acompanhar medidas preventivas.</p>
+  <p>
+    <img src="https://img.shields.io/badge/Node.js-20.12%2B-339933?logo=nodedotjs&logoColor=white" alt="Node.js 20.12 ou superior">
+    <img src="https://img.shields.io/badge/React-19-20232A?logo=react&logoColor=61DAFB" alt="React 19">
+    <img src="https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white" alt="Express 5">
+    <img src="https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white" alt="Vite 8">
+  </p>
+</div>
 
 ---
 
-## 2. Requisitos e Inicialização
+## Projeto de TCC · 2026
 
-Requer **Node.js 20.12 ou superior** (Express 5, Vanilla JS ES Modules, sem dependências de build).
+Desenvolvido pelo **Squad Hortobots**, da turma **2DS2** do curso de **Desenvolvimento de Sistemas do SENAI Zerbini**.
 
-### Instalação e Execução
+**Integrantes:** Nycolas Gimenez · Tiago Gregório · Nicolas Medeiros · Vinicius Silva
 
-```bash
-# 1. Instalar dependências (apenas express, exceljs, pdfkit e dev tools)
-npm install
+## Sobre o Equilibra
 
-# 2. Executar verificações de código e conformidade (sintaxe e zero inline handlers)
-npm run check
+Equilibra apoia equipes de RH e Segurança e Saúde no Trabalho na gestão contínua de fatores psicossociais. A plataforma conecta pesquisa, resultado, recomendação e acompanhamento em um só fluxo.
 
-# 3. Executar suíte completa de testes unitários e de integração (38 testes)
-npm test
+Em vez de deixar o usuário diante de dados soltos, o sistema ajuda a entender o que merece atenção, sugere próximos passos e mantém o histórico entre ciclos.
 
-# 4. Executar bateria de testes ponta a ponta (E2E)
-npm run e2e
+## Como funciona
 
-# 5. Iniciar servidor em desenvolvimento com recarga automática
-npm run dev
-
-# 6. Iniciar servidor em produção
-npm start
+```mermaid
+flowchart LR
+    A[Contexto da organização] --> B[Pesquisa do ciclo]
+    B --> C[Resultados coletivos]
+    C --> D[Sinais e recomendações]
+    D --> E[Medidas preventivas]
+    E --> F[Evidências e acompanhamento]
+    F --> G[Novo ciclo comparável]
+    G --> D
 ```
 
-Acesse no navegador: `http://localhost:3000`.
+- **Pesquisas por ciclo:** configure público, período e questionário; compartilhe convites pela web.
+- **Resultados coletivos:** consulte fatores, participação, tendências e relatórios de cada ciclo.
+- **Recomendações:** receba sugestões relacionadas aos sinais encontrados e aceite ou descarte cada uma.
+- **Medidas preventivas:** organize ações com responsável, prazo, critério de acompanhamento e evidências.
+- **Revisão entre ciclos:** compare resultados compatíveis e acompanhe a evolução das medidas. Algumas decisões exigem revisão técnica.
+- **Assistente contextual:** use o contexto da organização para orientar respostas e sugestões, quando o provedor de IA estiver configurado.
+- **Equipe e acesso:** convide gestores e defina permissões para as informações necessárias a cada função.
 
----
+## Princípios de uso
 
-## 3. Scripts Disponíveis
+- Relatórios apresentam resultados coletivos; dados de grupos abaixo do mínimo configurado não são publicados.
+- O sistema usa **cinco respostas como limite mínimo de publicação** em resultados protegidos. Esse limite reduz exposição de grupos pequenos, mas não prova representatividade estatística.
+- Recomendações apoiam a decisão da equipe responsável. A plataforma não substitui análise profissional.
+- Questionários próprios ainda são exploratórios e não têm validação psicométrica demonstrada neste projeto.
+- O produto não emite diagnóstico clínico ou laudo, nem comprova sozinho conformidade legal ou regulatória.
 
-| Comando | Descrição |
+## Tecnologias
+
+| Camada | Tecnologias |
 |---|---|
-| `npm start` | Inicia o servidor Express em `http://localhost:3000`. |
-| `npm run dev` | Inicia o servidor com flag `--watch` do Node.js. |
-| `npm test` | Executa todos os 38 testes automatizados em `tests/` com isolamento completo em diretório temporário. |
-| `npm run check` | Valida sintaxe JavaScript de todos os arquivos e audita estritamente a ausência de atributos inline (`onclick`, `style`) em `public/`. |
-| `npm run e2e` | Roda a jornada ponta a ponta em 10 passos: autenticação, cockpit, criação de pesquisa, abertura, distribuição pseudonimizada, coleta confidencial, encerramento antecipado, geração de relatório, 4 exportações e aceite formal NR-1. |
-| `npm run qa` | Inicia ambiente isolado de demonstração na porta 3107 com dados fictícios temporários. |
-| `node scripts/seedConsolidatedCompany.js` | Gera base de teste completa e realista da empresa fictícia "Zenai Soluções Tecnológicas" (181 colaboradores, 7 áreas, 4 ciclos fechados, 1 HSE, 1 suprimido por sobreposição, ações e auditoria). |
+| Interface | React, TypeScript, Vite e CSS |
+| API | Node.js e Express |
+| Dados | Supabase em produção e persistência local para desenvolvimento |
+| Relatórios | Exportações e documentos gerados pelo backend |
+| IA e e-mail | Integrações opcionais, habilitadas por variáveis de ambiente |
+
+## Executar localmente
+
+**Requisito:** Node.js 20.12 ou superior.
+
+```bash
+git clone https://github.com/NycolasQG-DEV/equilibra-project.git
+cd equilibra-project
+npm install
+npm run build
+npm run dev
+```
+
+A aplicação fica em `http://localhost:3000`. O ambiente local pode usar persistência JSON sem credenciais de produção.
+
+Para desenvolvimento com atualização rápida da interface, mantenha `npm run dev` em um terminal e execute `npm run client:dev` em outro. Acesse `http://localhost:5173`.
+
+### Integrações
+
+Configure somente as integrações que quiser usar. O arquivo [`.env.example`](.env.example) lista os parâmetros de e-mail. A configuração do Render e as variáveis de produção estão em [`docs/OPERATIONS.md`](docs/OPERATIONS.md).
+
+Não publique segredos no repositório. O modo de produção exige as credenciais e chaves de dados descritas no manual operacional.
+
+## Verificações
+
+```bash
+npm run check
+npm test
+npm run build
+```
+
+`npm run e2e` executa a jornada ponta a ponta; `npm run qa` inicia um ambiente de demonstração com dados fictícios.
+
+## Estrutura do projeto
+
+```text
+client/src/       interface React e componentes
+src/domain/       regras de negócio e cálculos
+src/routes/       API e controle de acesso
+src/services/     ciclos, recomendações, ações, IA e e-mail
+src/config/       armazenamento, segurança e integrações
+migrations/       alterações versionadas do banco
+tests/            testes unitários e de integração
+docs/             documentação técnica e operacional
+```
+
+## Documentação
+
+- [Mapa do código](docs/MAPA_DO_CODIGO.md)
+- [Operação e configuração](docs/OPERATIONS.md)
+- [Métodos e instrumentos](SURVEY_METHODOLOGY.md)
+- [Visão do produto e limites](PRODUCT.md)
 
 ---
 
-## 4. Arquitetura do Sistema
-
-### Backend (Node.js 20+ / Express 5)
-- **Armazenamento:** Adaptador em arquivo JSON local com escrita atômica (rename), recuperação de diário de transações e chave criptográfica AES-256-GCM para dados sensíveis.
-- **Isolamento:** Múltiplas organizações isoladas por `accountId` / `organizationId`. A variável `EQUILIBRA_DATA_DIR` permite isolamento em tempo de execução/testes.
-- **Serviços Principais:**
-  - `src/domain/reporting.js`: Motor puro de agregação, classificação semafórica e regras de supressão estatística.
-  - `src/domain/instruments.js`: Catálogo de 10 modelos web com snapshot congelado por ciclo e inversões HSE.
-  - `src/services/surveyLifecycle.js`: Máquina de estados da pesquisa (draft → open → closed → archived), distribuição e controle de quórum.
-  - `src/services/todayService.js`: Motor do cockpit operacional com fila de triagem e cálculo de KPIs.
-  - `src/services/reportExportService.js`: Gerador dos 4 formatos de exportação (PDF vetorial, Excel 7 abas, CSV BOM, JSON).
-
-### Frontend (Vanilla JS ES Modules + Design System CSS)
-- **Zero build step:** Servido diretamente pelo Express usando módulos ES nativos.
-- **Tipografia Local:** Família *Plus Jakarta Sans* auto-hospedada em `public/vendor/fonts/` (zero dependências de CDN externa).
-- **Paleta Reconciliada:** Baseada em Deep Mulberry (`#581c43`), cores semânticas de acessibilidade e tema claro/escuro nativo.
-- **Organização Modular:**
-  - `public/js/main.js`: Inicializador, roteador global e delegação de eventos via `data-action`.
-  - `public/js/core/`: `api.js` (com retry e tratamento de erro HTTP), `router.js` (roteamento declarativo SPA com `:id`), `store.js` (estado observável), `errors.js` (mensagens amigáveis em português).
-  - `public/js/domain/`: `labels.js`, `formatters.js` (escapes XSS, formatação percentual, semáforo de fatores).
-  - `public/js/ui/`: `shell.js` (layout base, drawer responsivo, skip-link), `dialog.js` (modal acessível com foco preso e retorno), `toast.js`, `fields.js`, `chart.js` (canvas com fallback em tabela semântica).
-  - `public/js/features/`: Módulos de tela (`todayView`, `surveysView`, `resultsView`, `actionsView`, `organizationView`, `settingsView`, `respondView`).
-- **Acessibilidade e Segurança:**
-  - Zero atributos inline (`onclick` e `style` banidos).
-  - Suporte completo a navegação por teclado (`Tab`, `Escape`), leitor de tela (`aria-describedby`, `aria-live`, `aria-modal`) e contraste WCAG AA.
-
----
-
-## 5. Instrumentos de Escuta e Metodologia
-
-O Equilibra disponibiliza 10 modelos de pesquisa no catálogo:
-- **9 Roteiros Próprios Exploratórios:** Perguntas em escala Likert de 1 a 5 cobrindo Demandas, Autonomia, Apoio, Relações, Reconhecimento, Jornada, Mudanças e Segurança Psicológica.
-- **1 Instrumento HSE (Health and Safety Executive):** Versão oficial de 35 itens com cálculo automático das 7 subescalas e inversão matemática dos 12 itens formulados negativamente ($6 - resposta$).
-
-### Faixas de Referência Normativas
-- **Atenção Prioritária (Vermelho):** Média $< 2,80$
-- **Cuidado / Monitoramento (Amarelo):** Média entre $2,80$ e $3,59$
-- **Adequado / Protetivo (Verde):** Média $\ge 3,60$
-
-*Nota Metodológica:* O questionário de percepção é uma das fontes de informação do processo de gerenciamento de riscos ocupacionais (GRO). Deve ser conjugado com análise ergonômica do trabalho (AET), observação direta e diálogo com trabalhadores e CIPA. O relatório gerado não constitui laudo psicológico ou diagnóstico clínico individual.
-
-Consulte [Metodologia de Pesquisa](SURVEY_METHODOLOGY.md), [Operação e Runbook](docs/OPERATIONS.md) e [Relatório de Validação](docs/VALIDATION.md) para documentação detalhada.
+<p align="center">
+  <sub>Equilibra · Trabalho de Conclusão de Curso · SENAI Zerbini · 2026</sub>
+</p>

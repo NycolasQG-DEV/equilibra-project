@@ -14,7 +14,7 @@ Todos os testes rodam em diretórios temporários isolados definidos dinamicamen
 # Validação de sintaxe JS e conformidade rígida de design (zero inline style/onclick)
 npm run check
 
-# Bateria de 38 testes automatizados (unitários, integração, domínio e segurança)
+# Suíte automatizada (testes unitários, integração, domínio e segurança)
 npm test
 
 # Suíte de testes ponta a ponta (E2E) simulando o ciclo de vida completo de 10 etapas
