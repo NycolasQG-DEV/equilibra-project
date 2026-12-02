@@ -22,26 +22,35 @@ module.exports = function createRouter() {
           name: row.name,
           email: row.email,
           role: row.role || "owner",
+          jobTitle: row.jobTitle || "",
           disabled: Boolean(row.disabled),
         })),
       invitations: (repo.get(req.account.id).invitations || [])
         .filter((inv) => !inv.usedAt && inv.expiresAt > Date.now())
-        .map(({ id, email, role, expiresAt, usedAt, token }) => ({
+        .map(({ id, email, role, jobTitle, expiresAt, usedAt, token }) => ({
           id,
           email,
           role,
+          jobTitle: jobTitle || "",
           expiresAt,
           usedAt,
           token,
         })),
     });
   });
-  router.post("/team/invitations", (req, res) => {
+  router.get("/team/assignees", (req, res) => {
+    const rootId = req.account.workspaceId || req.account.id;
+    res.json(storage.read("accounts")
+      .filter((row) => (row.organizationId || row.id) === rootId && !row.disabled && ["owner", "editor", "action_responsible"].includes(row.role || "owner"))
+      .map(({ id, name, role, jobTitle }) => ({ id, name, role: role || "owner", jobTitle: jobTitle || "" })));
+  });
+  router.post("/team/invitations", async (req, res) => {
     ownerOnly(req);
     const email = required(req.body.email, "o e-mail", 254).toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
       throw new DomainError("E-mail inválido.");
-    const role = oneOf(req.body.role, ["editor", "viewer"], "Papel");
+    const role = oneOf(req.body.role, ["editor", "viewer", "action_responsible"], "Papel");
+    const jobTitle = typeof req.body.jobTitle === "string" ? req.body.jobTitle.trim().slice(0, 100) : "";
     const token = crypto.randomBytes(32).toString("hex");
     const result = repo.transaction(req.account, "team.invited", (data) => {
       if (
@@ -54,6 +63,7 @@ module.exports = function createRouter() {
       const row = repo.create({
         email,
         role,
+        jobTitle,
         token,
         tokenHash: hash(token),
         expiresAt: Date.now() + 7 * 86400000,
@@ -62,7 +72,18 @@ module.exports = function createRouter() {
       data.invitations.push(row);
       return row;
     });
-    res.status(201).json({ id: result.id, token, expiresAt: result.expiresAt });
+    const appUrl = (process.env.APP_URL || `${req.protocol}://${req.get("host")}`).replace(/\/$/, "");
+    const emailResult = await require("../../services/emailService").sendTeamInvitationEmail({
+      to: email, name: email.split("@")[0], company: req.account.company,
+      role: result.role, jobTitle: result.jobTitle, link: `${appUrl}/?invite=${token}`,
+    });
+    res.status(201).json({
+      id: result.id,
+      expiresAt: result.expiresAt,
+      emailSent: Boolean(emailResult.ok && !emailResult.simulated),
+      emailError: emailResult.ok ? undefined : emailResult.error,
+      ...(emailResult.ok && !emailResult.simulated ? {} : { token }),
+    });
   });
   router.delete("/team/invitations/:id", (req, res) => {
     ownerOnly(req);
@@ -83,11 +104,8 @@ module.exports = function createRouter() {
         item.id === req.params.id && item.organizationId === req.account.id,
     );
     if (!row) throw new DomainError("Colaborador não encontrado.", 404);
-    if (row.disabled && req.body.disabled !== true)
-      require("../../services/entitlementService").checkUserLimit(
-        req.account.id,
-      );
-    row.role = oneOf(req.body.role, ["editor", "viewer"], "Papel");
+    row.role = oneOf(req.body.role, ["editor", "viewer", "action_responsible"], "Papel");
+    if (typeof req.body.jobTitle === "string") row.jobTitle = req.body.jobTitle.trim().slice(0, 100);
     row.disabled = req.body.disabled === true;
     storage.write("accounts", accounts);
     repo.transaction(req.account, "team.updated", () => ({ id: row.id }));
@@ -104,11 +122,20 @@ module.exports = function createRouter() {
         item.id === req.params.id && item.organizationId === req.account.id,
     );
     if (idx === -1) throw new DomainError("Colaborador não encontrado.", 404);
+    const removedAccount = accounts[idx];
     const removedAccountId = req.params.id;
     const sessions = storage.read("sessions").filter(s => s.accountId !== removedAccountId);
     accounts.splice(idx, 1);
     storage.writeMany({ accounts, sessions });
-    repo.transaction(req.account, "team.member_removed", () => ({ id: removedAccountId }));
+    repo.transaction(req.account, "team.member_removed", (data) => {
+      for (const action of data.actions || []) {
+        if (action.ownerUserId === removedAccountId) {
+          action.owner = action.owner || removedAccount.name;
+          action.ownerRemoved = true;
+        }
+      }
+      return { id: removedAccountId };
+    });
     res.status(204).end();
   });
   return router;

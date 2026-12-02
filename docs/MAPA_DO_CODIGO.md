@@ -37,7 +37,7 @@ equilibra-web/
 │   │   │   ├── organization/organizationView.js # Gestão de pessoas e departamentos
 │   │   │   ├── respond/respondView.js    # Tela pública de resposta confidencial
 │   │   │   ├── results/resultsView.js    # Relatórios de ciclo, matriz e aceite NR-1
-│   │   │   ├── settings/settingsView.js  # Configurações, equipe, retenção e plano
+│   │   │   ├── settings/settingsView.js  # Configurações, equipe e retenção
 │   │   │   ├── surveys/surveysView.js    # Listagem e criação de pesquisas multi-segmento
 │   │   │   └── today/todayView.js        # Cockpit "Hoje", fila de triagem e gráficos
 │   │   └── ui/
@@ -58,7 +58,6 @@ equilibra-web/
 │   ├── config/
 │   │   ├── equilibraStorage.js           # Adaptador de persistência atômica em arquivos JSON
 │   │   ├── identityCrypto.js             # Criptografia AES-256-GCM para dados sensíveis
-│   │   ├── plans.js                      # Configuração dos planos comerciais
 │   │   └── referenceBands.js             # Faixas de corte semafóricas e deltas
 │   ├── domain/
 │   │   ├── analysis.js                   # Agregação matemática e distribuição de frequências
@@ -179,5 +178,5 @@ equilibra-web/
 | `#/resultados/:id` | `resultsView.js` | Relatório detalhado com 7 seções âncora e aceite NR-1 |
 | `#/acoes` | `actionsView.js` | Gestão de planos de ação, cronograma, evidências e eficácia |
 | `#/organizacao` | `organizationView.js` | Cadastro de colaboradores e departamentos |
-| `#/configuracoes` | `settingsView.js` | Gestão de equipe, convites, retenção e plano |
+| `#/configuracoes` | `settingsView.js` | Gestão de equipe, convites e retenção |
 | `#/responder/:token` | `respondView.js` | Interface limpa e confidencial para preenchimento |

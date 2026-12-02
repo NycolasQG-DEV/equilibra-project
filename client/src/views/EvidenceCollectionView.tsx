@@ -36,6 +36,7 @@ interface EvidenceRecord {
   quorumSuppressed?: boolean;
   groupId?: string;
   surveyId?: string;
+  assessmentId?: string;
   observationNotes?: string;
   sourceDocument?: string;
   createdAt: string;
@@ -47,6 +48,11 @@ interface Group {
 }
 
 interface Survey {
+  id: string;
+  title: string;
+}
+
+interface AssessmentLink {
   id: string;
   title: string;
 }
@@ -96,6 +102,7 @@ interface FormState {
   participantCount: string;
   groupId: string;
   surveyId: string;
+  assessmentId: string;
   observationNotes: string;
   sourceDocument: string;
 }
@@ -103,23 +110,26 @@ interface FormState {
 const EMPTY_FORM: FormState = {
   type: 'observacao',
   title: '',
-  collectionDate: new Date().toISOString().slice(0, 10),
+  collectionDate: new Date().toLocaleDateString('sv-SE'),
   responsibleName: '',
   location: '',
   activityDescription: '',
   participantCount: '',
   groupId: '',
   surveyId: '',
+  assessmentId: '',
   observationNotes: '',
   sourceDocument: '',
 };
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export const EvidenceCollectionView: React.FC = () => {
+export const EvidenceCollectionView: React.FC<{ role?: string }> = ({ role }) => {
+  const isViewer = role === 'viewer';
   const [records, setRecords] = useState<EvidenceRecord[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
   const [surveys, setSurveys] = useState<Survey[]>([]);
+  const [assessments, setAssessments] = useState<AssessmentLink[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -132,14 +142,16 @@ export const EvidenceCollectionView: React.FC = () => {
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      const [ev, gr, sv] = await Promise.all([
+      const [ev, gr, sv, workspace] = await Promise.all([
         get<EvidenceRecord[]>('/evidence'),
         get<Group[]>('/groups'),
         get<Survey[]>('/surveys'),
+        get<{ assessments?: AssessmentLink[] }>('/management/workspace').catch(() => ({ assessments: [] })),
       ]);
       setRecords(Array.isArray(ev) ? ev : []);
       setGroups(Array.isArray(gr) ? gr : []);
       setSurveys(Array.isArray(sv) ? sv : []);
+      setAssessments(Array.isArray(workspace.assessments) ? workspace.assessments : []);
     } catch {
       // Silencioso
     } finally {
@@ -205,20 +217,21 @@ export const EvidenceCollectionView: React.FC = () => {
       {/* ── Cabeçalho ─────────────────────────────────────────────────── */}
       <div className="page-header">
         <div>
-          <h1 className="page-title">Coleta de Evidências</h1>
+          <h1 className="page-title">Fontes e Evidências dos Riscos</h1>
           <p className="page-subtitle">
-            Registre observações de campo, grupos focais, entrevistas e documentos
-            que complementam os dados das pesquisas de escuta ativa.
+            Organize pesquisas, observações e registros que ajudam a entender cada risco. A execução e o resultado das medidas ficam no próprio plano de ação.
           </p>
         </div>
-        <button
-          className="btn btn-primary"
-          onClick={() => { setShowForm(true); setError(null); setForm(EMPTY_FORM); }}
-          aria-label="Registrar nova evidência"
-        >
-          <i className="fa-solid fa-plus mr-2" aria-hidden="true" />
-          Nova Evidência
-        </button>
+        {!isViewer && (
+          <button
+            className="btn btn-primary"
+            onClick={() => { setShowForm(true); setError(null); setForm(EMPTY_FORM); }}
+            aria-label="Registrar nova evidência"
+          >
+            <i className="fa-solid fa-plus mr-2" aria-hidden="true" />
+            Nova Evidência
+          </button>
+        )}
       </div>
 
       {/* ── Filtros por tipo ───────────────────────────────────────────── */}
@@ -249,13 +262,17 @@ export const EvidenceCollectionView: React.FC = () => {
       ) : filtered.length === 0 ? (
         <GuidedEmptyState
           icon="fa-folder-open"
-          title="Nenhuma evidência registrada"
-          description="Registre observações de campo, grupos focais, entrevistas ou documentos para complementar o PGR."
-          primaryAction={{
-            label: 'Nova Evidência',
-            icon: 'fa-plus',
-            onClick: () => { setShowForm(true); setError(null); setForm(EMPTY_FORM); },
-          }}
+          title="Nenhuma fonte registrada"
+          description="Registre uma fonte relevante e vincule-a ao risco que ela ajuda a contextualizar. Não é necessário anexar um arquivo."
+          primaryAction={
+            isViewer
+              ? undefined
+              : {
+                  label: 'Nova Evidência',
+                  icon: 'fa-plus',
+                  onClick: () => { setShowForm(true); setError(null); setForm(EMPTY_FORM); },
+                }
+          }
         />
       ) : (
         <div className="evidence-grid">
@@ -294,6 +311,12 @@ export const EvidenceCollectionView: React.FC = () => {
                     : rec.participantCount
                       ? `${rec.participantCount} participantes`
                       : 'Nº não informado'}
+                </p>
+              )}
+              {rec.assessmentId && (
+                <p className="evidence-meta">
+                  <i className="fa-solid fa-shield-halved mr-1" aria-hidden="true" />
+                  Risco: {assessments.find((item) => item.id === rec.assessmentId)?.title || 'Risco vinculado'}
                 </p>
               )}
             </button>
@@ -433,6 +456,16 @@ export const EvidenceCollectionView: React.FC = () => {
                 </select>
               </div>
 
+              {/* Risco relacionado */}
+              <div className="form-group form-group--full">
+                <label className="form-label" htmlFor="ev-assessment">Risco relacionado</label>
+                <select id="ev-assessment" className="form-select" value={form.assessmentId} onChange={(e) => setField('assessmentId', e.target.value)}>
+                  <option value="">— Sem vínculo (opcional) —</option>
+                  {assessments.map((assessment) => <option key={assessment.id} value={assessment.id}>{assessment.title}</option>)}
+                </select>
+                <small className="form-hint">Vincule este registro ao achado que ele ajuda a contextualizar. Registros de execução e eficácia ficam dentro da medida.</small>
+              </div>
+
               {/* Descrição da atividade */}
               <div className="form-group form-group--full">
                 <label className="form-label" htmlFor="ev-activity">Descrição da Atividade / Contexto</label>
@@ -534,6 +567,7 @@ export const EvidenceCollectionView: React.FC = () => {
                   <span>{detail.responsibleName}</span>
                 </div>
               )}
+              {detail.assessmentId && <div className="detail-row detail-row--full"><span className="detail-label">Risco relacionado</span><span>{assessments.find((item) => item.id === detail.assessmentId)?.title || 'Risco vinculado'}</span></div>}
               {detail.location && (
                 <div className="detail-row">
                   <span className="detail-label">Local</span>
@@ -581,14 +615,16 @@ export const EvidenceCollectionView: React.FC = () => {
             </div>
 
             <div className="modal-footer">
-              <button
-                className="btn btn-danger-ghost"
-                onClick={() => handleDelete(detail.id)}
-                aria-label="Excluir evidência"
-              >
-                <i className="fa-solid fa-trash-can mr-2" aria-hidden="true" />
-                Excluir
-              </button>
+              {!isViewer && (
+                <button
+                  className="btn btn-danger-ghost"
+                  onClick={() => handleDelete(detail.id)}
+                  aria-label="Excluir evidência"
+                >
+                  <i className="fa-solid fa-trash-can mr-2" aria-hidden="true" />
+                  Excluir
+                </button>
+              )}
               <button className="btn btn-primary" onClick={() => setDetail(null)}>Fechar</button>
             </div>
           </div>

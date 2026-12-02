@@ -40,7 +40,6 @@ Essa direção é um objetivo do produto, não uma afirmação de que já existe
 - Catálogo com nove modelos próprios exploratórios e uma versão portuguesa publicada do HSE, além de referências de instrumentos ainda não habilitados.
 - Chart.js para gráficos e Font Awesome para ícones, conforme solicitação do usuário.
 - Adaptador de IA com Groq configurável e estrutura para substituição futura do provedor. Assistência atual baseada em dados agregados e revisão humana nos fluxos implementados.
-- Integração de cobrança Mercado Pago preparada para teste; resultados reais dependem de credenciais e confirmação externa.
 
 ### Compromissos que devem ser preservados
 

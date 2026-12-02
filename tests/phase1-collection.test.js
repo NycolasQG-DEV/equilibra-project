@@ -204,8 +204,7 @@ test('Fase 1.4: Integração HTTP — abertura, distribuição, resposta por con
     for (let i = 1; i <= 6; i++) {
       const m = await call('/members', 'POST', {
         name: `Participante A${i}`,
-        email: `a${i}@exemplo.test`,
-        phone: `1197777000${i}`
+        email: `a${i}@exemplo.test`
       }, accA.cookie);
       assert.equal(m.status, 201);
       memberIds.push(m.body.id);

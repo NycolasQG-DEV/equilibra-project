@@ -20,6 +20,7 @@ interface ReportItem {
   title: string;
   cycle: string;
   model: string;
+  published?: boolean;
   // Backend primary fields
   closedAt?: string;
   responseCount?: number;
@@ -29,7 +30,13 @@ interface ReportItem {
   generatedAt?: string;
   totalInvited?: number;
   totalAnswered?: number;
-  participationRate: number;
+  participationRate?: number;
+  instrument?: {
+    id?: string;
+    interpretationMode?: string;
+    scoring?: { type?: string };
+  };
+  methodologyDetails?: { interpretationMode?: string };
   factors?: FactorMetric[];
   groupBreakdown?: Array<{
     groupId: string;
@@ -57,25 +64,65 @@ interface ReportItem {
   }>;
 }
 
+interface RecommendationDecision {
+  choice: 'adopt' | 'adjust' | 'dismiss';
+  actionText?: string | null;
+  reason?: string | null;
+  reasonNote?: string;
+  assessmentId?: string | null;
+}
+
+interface AutomatedRecommendation {
+  factorKey: string;
+  factorLabel: string;
+  score: number;
+  kind: 'operational_signal' | 'comparative_signal';
+  basis: string;
+  reason: string;
+  suggestedAction: string;
+  contextMethod?: 'ai' | 'rules' | 'base';
+  contextNote?: string | null;
+  decision: RecommendationDecision | null;
+  assessmentId: string | null;
+}
+
 interface ResultsViewProps {
   initialReportId?: string | null;
   selectedReportId?: string | null;
-  onNavigateToActions?: () => void;
+  role?: string;
   onNavigateToSurveys?: () => void;
+  onOpenRisk?: (assessmentId?: string, reportId?: string, factorKey?: string) => void;
+}
+
+function getReportParticipationRate(report: ReportItem): number | null {
+  const answered = report.responseCount ?? report.responsesCount ?? report.totalAnswered;
+  const invited = report.invitedCount ?? report.totalInvited;
+  if (answered != null && invited != null && invited > 0) return answered / invited;
+  if (report.participationRate != null && (report.participationRate > 0 || answered === 0)) return report.participationRate;
+  return null;
 }
 
 export const ResultsView: React.FC<ResultsViewProps> = ({
   initialReportId,
   selectedReportId,
-  onNavigateToActions,
+  role,
   onNavigateToSurveys,
+  onOpenRisk,
 }) => {
+  const isViewer = role === 'viewer';
   const targetReportId = selectedReportId ?? initialReportId;
   const [reports, setReports] = useState<ReportItem[]>([]);
   const [selectedReport, setSelectedReport] = useState<ReportItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const [recommendations, setRecommendations] = useState<AutomatedRecommendation[]>([]);
+  const [recommendationLoading, setRecommendationLoading] = useState(false);
+  const [recommendationBusy, setRecommendationBusy] = useState<string | null>(null);
+  const [editingRecommendation, setEditingRecommendation] = useState<string | null>(null);
+  const [editedAction, setEditedAction] = useState('');
+  const [discardingRecommendation, setDiscardingRecommendation] = useState<string | null>(null);
+  const [discardReason, setDiscardReason] = useState('');
+  const [discardNote, setDiscardNote] = useState('');
 
   useEffect(() => {
     async function loadReports() {
@@ -84,10 +131,13 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         setError(null);
         const data = await get<ReportItem[]>('/reports');
         if (Array.isArray(data)) {
-          setReports(data);
-          if (data.length > 0) {
-            const initial = targetReportId ? data.find((r) => r.id === targetReportId || r.surveyId === targetReportId) : data[0];
-            setSelectedReport(initial || data[0]);
+          const availableReports = data.filter((report) => report.published !== false);
+          setReports(availableReports);
+          if (availableReports.length > 0) {
+            const initial = targetReportId ? availableReports.find((r) => r.id === targetReportId || r.surveyId === targetReportId) : availableReports[0];
+            setSelectedReport(initial || availableReports[0]);
+          } else {
+            setSelectedReport(null);
           }
         }
       } catch (err: any) {
@@ -100,26 +150,46 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
     loadReports();
   }, [targetReportId]);
 
-  const handleAdoptProposal = async (hypo: any) => {
+  useEffect(() => {
+    if (!selectedReport) {
+      setRecommendations([]);
+      return;
+    }
+    let cancelled = false;
+    setRecommendationLoading(true);
+    get<AutomatedRecommendation[]>(`/management/recommendations/${encodeURIComponent(selectedReport.id)}`)
+      .then((rows) => { if (!cancelled) setRecommendations(Array.isArray(rows) ? rows : []); })
+      .catch((err: any) => { if (!cancelled) setError(err?.message || 'Não foi possível carregar as recomendações deste ciclo.'); })
+      .finally(() => { if (!cancelled) setRecommendationLoading(false); });
+    return () => { cancelled = true; };
+  }, [selectedReport?.id]);
+
+  const decideRecommendation = async (recommendation: AutomatedRecommendation, choice: 'adopt' | 'adjust' | 'dismiss') => {
+    if (!selectedReport || isViewer) return;
     try {
       setError(null);
-      await post('/management/actions', {
-        title: `Investigação & Medida: ${hypo.factorLabel}`,
-        what: hypo.recommendedInvestigation,
-        why: `Hipótese levantada na escuta diagnóstica: ${hypo.observation}`,
-        where: 'Setores envolvidos',
-        who: 'Comitê SST / RH',
-        when: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        how: 'Conduzir inspeção ergonômica preliminar e alinhar ajustes organizacionais',
-        status: 'planned',
-        controlHierarchy: 'administrativa',
-        efficacyCriteria: 'Evolução favorável do fator no ciclo seguinte e redução de relatos de sobrecarga',
-      });
-
-      setActionSuccess(`Proposta vinculada com sucesso ao Plano de Ação!`);
-      setTimeout(() => setActionSuccess(null), 4000);
+      setRecommendationBusy(recommendation.factorKey);
+      const body = choice === 'adjust'
+        ? { choice, actionText: editedAction, recommendationContext: recommendation.reason }
+        : choice === 'dismiss'
+          ? { choice, reason: discardReason, reasonNote: discardNote }
+          : { choice, actionText: recommendation.suggestedAction, recommendationContext: recommendation.reason };
+      const result = await post<{ decision: RecommendationDecision; assessment?: { id: string } | null }>(
+        `/management/recommendations/${encodeURIComponent(selectedReport.id)}/${encodeURIComponent(recommendation.factorKey)}/decision`,
+        body,
+      );
+      setRecommendations((previous) => previous.map((item) => item.factorKey === recommendation.factorKey
+        ? { ...item, decision: result.decision, assessmentId: result.assessment?.id || result.decision.assessmentId || null }
+        : item));
+      setEditingRecommendation(null);
+      setDiscardingRecommendation(null);
+      setEditedAction('');
+      setDiscardReason('');
+      setDiscardNote('');
     } catch (err: any) {
-      setError(err?.message || 'Erro ao adotar proposta no plano de ação.');
+      setError(err?.message || 'Não foi possível salvar esta decisão.');
+    } finally {
+      setRecommendationBusy(null);
     }
   };
 
@@ -138,6 +208,13 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       </div>
     );
   }
+
+  const descriptiveOnly = Boolean(selectedReport && (
+    selectedReport.instrument?.interpretationMode === 'descriptive-only'
+    || selectedReport.methodologyDetails?.interpretationMode === 'descriptive-only'
+    || selectedReport.instrument?.scoring?.type === 'hse-subscales-v1'
+    || selectedReport.instrument?.id === 'hse-indicator-pt'
+  ));
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
@@ -187,26 +264,13 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
         </div>
       )}
 
-      {actionSuccess && (
-        <div className="alert alert-success text-xs p-3 rounded-lg flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <i className="fa-solid fa-circle-check" aria-hidden="true" />
-            <span>{actionSuccess}</span>
-          </div>
-          {onNavigateToActions && (
-            <button type="button" className="btn btn-ghost btn-xs text-primary font-semibold" onClick={onNavigateToActions}>
-              Ver no Kanban de Ações →
-            </button>
-          )}
-        </div>
-      )}
 
       {reports.length === 0 ? (
         <GuidedEmptyState
           icon="fa-chart-pie"
           title="Nenhum diagnóstico consolidado ainda"
-          description="Os relatórios com semáforo por dimensão e hipóteses técnicas são gerados automaticamente ao encerrar um ciclo de pesquisa."
-          hint="Abra uma coleta, atinja o quórum mínimo (≥ 5 respostas) e encerre o ciclo para gerar o diagnóstico."
+          description="Os resultados aparecem aqui depois que uma coleta elegível é encerrada."
+          hint="Acesse Pesquisas, abra um ciclo e encerre a coleta quando atingir o mínimo de privacidade."
           primaryAction={
             onNavigateToSurveys
               ? { label: 'Ir para Pesquisas', icon: 'fa-clipboard-list', onClick: onNavigateToSurveys }
@@ -228,6 +292,15 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                       : 'border-border hover:border-primary-light'
                   }`}
                   onClick={() => setSelectedReport(report)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      setSelectedReport(report);
+                    }
+                  }}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={selectedReport?.id === report.id}
                 >
                   <div className="font-semibold text-xs text-primary mb-1">{report.title}</div>
                   <div className="text-[11px] color-text-muted">{report.cycle}</div>
@@ -235,7 +308,11 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                     <span className="badge badge-neutral text-[10px]">
                       {report.responseCount ?? report.responsesCount ?? report.totalAnswered ?? '—'} respostas
                     </span>
-                    <span className="font-semibold">{((report.participationRate || 0) * 100).toFixed(0)}% adesão</span>
+                    <span className="font-semibold">
+                      {getReportParticipationRate(report) == null
+                        ? 'Adesão não registrada'
+                        : `${(getReportParticipationRate(report)! * 100).toFixed(0)}% adesão`}
+                    </span>
                   </div>
                 </div>
               ))}
@@ -264,9 +341,13 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                     <div className="border-l border-border pl-4">
                       <span className="text-xs color-text-muted block">Taxa de Adesão</span>
                       <strong className="text-xl font-bold text-primary">
-                        {((selectedReport.participationRate || 0) * 100).toFixed(0)}%
+                        {getReportParticipationRate(selectedReport) == null
+                          ? '—'
+                          : `${(getReportParticipationRate(selectedReport)! * 100).toFixed(0)}%`}
                       </strong>
-                      <span className="text-[10px] color-text-muted block">amostra global</span>
+                      <span className="text-[10px] color-text-muted block">
+                        {getReportParticipationRate(selectedReport) == null ? 'sem denominador disponível' : 'amostra global'}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -279,7 +360,9 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                   Escores por Fator Psicossocial
                 </h3>
                 <p className="text-xs color-text-secondary mb-4">
-                  Escala de 1,00 a 5,00. Escores abaixo de 2,80 indicam oportunidade de atenção; escores iguais ou acima de 3,60 indicam fatores protetivos no grupo avaliado.
+                  {descriptiveOnly
+                    ? 'Médias descritivas de 1,00 a 5,00. Este instrumento não tem pontos de corte validados para classificar risco ou proteção.'
+                    : 'Escala de 1,00 a 5,00. As faixas são referências operacionais para apoiar a investigação técnica, não diagnósticos.'}
                 </p>
 
                 {selectedReport.factors && selectedReport.factors.length > 0 ? (
@@ -287,8 +370,8 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                     {selectedReport.factors.map((factor) => {
                       const mean = factor.average ?? factor.mean ?? 0;
                       const percentage = Math.min(100, Math.max(0, ((mean - 1) / 4) * 100));
-                      const isAttention = mean < 2.8;
-                      const isFavorable = mean >= 3.6;
+                      const isAttention = !descriptiveOnly && mean < 2.8;
+                      const isFavorable = !descriptiveOnly && mean >= 3.6;
 
                       return (
                         <div key={factor.key} className="p-3 bg-surface-subtle rounded-lg space-y-1">
@@ -296,7 +379,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                             <span className="font-semibold text-primary">{factor.label}</span>
                             <div className="flex items-center gap-2">
                               <span className={`badge ${isAttention ? 'badge-danger' : isFavorable ? 'badge-success' : 'badge-neutral'} text-[10px]`}>
-                                {isAttention ? 'Ponto de Atenção' : isFavorable ? 'Fator Protetivo' : 'Faixa Moderada'}
+                                {descriptiveOnly ? 'Média descritiva' : isAttention ? 'Ponto de Atenção' : isFavorable ? 'Fator Protetivo' : 'Faixa Moderada'}
                               </span>
                               <strong className="text-sm font-bold">{mean.toFixed(2)}</strong>
                             </div>
@@ -316,73 +399,85 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                 )}
               </div>
 
-              {/* Camada 3 & 4: Hipóteses para Investigação Técnica & Propostas */}
+              {/* Recomendações geradas automaticamente */}
               <div className="card p-5 bg-surface border border-border">
                 <h3 className="section-title mb-2 flex items-center gap-2">
                   <i className="fa-solid fa-lightbulb text-primary" aria-hidden="true" />
-                  Camada 3 & 4: Hipóteses para Investigação & Propostas Preventivas
+                  Recomendações do ciclo
                 </h3>
                 <p className="text-xs color-text-secondary mb-4">
-                  Hipóteses estruturadas para direcionar a Análise Ergonômica Preliminar (AEP) in loco. O responsável técnico deve validar a pertinência antes de cadastrar a medida definitiva no PGR.
+                  {descriptiveOnly
+                    ? 'A plataforma compara os fatores deste ciclo e sugere pontos de conversa. Sinais descritivos não são classificação de risco.'
+                    : 'A plataforma destaca fatores e sugere medidas. RH/SST pode adotar, ajustar ou descartar cada proposta.'}
                 </p>
-
-                {(() => {
-                  // Unifica hypotheses (campo antigo) e insights (campo atual do backend)
-                  const items = (
-                    selectedReport.hypotheses && selectedReport.hypotheses.length > 0
-                      ? selectedReport.hypotheses
-                      : selectedReport.insights && selectedReport.insights.length > 0
-                      ? selectedReport.insights
-                      : []
-                  );
-                  if (items.length === 0) {
-                    return (
-                      <div className="text-center py-6">
-                        <i className="fa-regular fa-clock text-2xl color-text-muted mb-2" aria-hidden="true" />
-                        <p className="text-xs color-text-secondary">
-                          Evidência insuficiente para compor hipóteses neste ciclo. As hipóteses investigativas são geradas automaticamente após o encerramento do período de coleta com quórum amostral atingido.
-                        </p>
-                      </div>
-                    );
-                  }
-                  return (
-                    <div className="space-y-4">
-                      {items.map((hypo: any, idx: number) => (
-                        <div key={hypo.factorKey || idx} className="p-4 border border-border rounded-lg bg-surface-subtle space-y-2">
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold text-xs text-primary">{hypo.factorLabel}</span>
-                            <span className="badge badge-primary text-[10px]">Hipótese Investigativa</span>
+                {recommendationLoading ? (
+                  <div className="skeleton-list"><div className="skeleton skeleton-row" /><div className="skeleton skeleton-row" /></div>
+                ) : recommendations.length === 0 ? (
+                  <p className="text-sm color-text-secondary">Nenhum fator gerou recomendação automática neste ciclo.</p>
+                ) : (
+                  <div className="cycle-recommendations">
+                    {recommendations.map((recommendation) => {
+                      const decision = recommendation.decision;
+                      const isDiscarded = decision?.choice === 'dismiss';
+                      const isAdopted = decision?.choice === 'adopt' || decision?.choice === 'adjust';
+                      const isAlreadyInAssessment = Boolean(recommendation.assessmentId) && !decision;
+                      const finalAction = decision?.actionText || recommendation.suggestedAction;
+                      const reasons: Record<string, string> = {
+                        already_addressed: 'Já foi tratada',
+                        not_applicable: 'Não se aplica a este grupo',
+                        duplicate: 'Recomendação repetida',
+                        no_measure_needed: 'Analisada; sem medida necessária',
+                        other: decision?.reasonNote || 'Outro motivo',
+                      };
+                      return (
+                        <article key={recommendation.factorKey} className="cycle-recommendation">
+                          <div className="cycle-recommendation-heading">
+                            <div><strong>{recommendation.factorLabel}</strong><span>Média {recommendation.score.toFixed(2)}</span></div>
+                            <span className={`badge ${isDiscarded ? 'badge-neutral' : isAdopted || isAlreadyInAssessment ? 'badge-success' : 'badge-primary'}`}>
+                              {isDiscarded ? 'Descartada' : isAdopted ? 'Encaminhada' : isAlreadyInAssessment ? 'Em avaliação' : 'Sugestão'}
+                            </span>
                           </div>
-                          {hypo.observation && (
-                            <p className="text-xs color-text-secondary m-0">
-                              <strong>Dado observado:</strong> {hypo.observation}
-                            </p>
+                          <p className="cycle-recommendation-reason">{recommendation.reason}</p>
+                          {!isDiscarded && <div className="cycle-recommendation-action"><span>Medida sugerida</span><p>{finalAction}</p></div>}
+                          <small className="cycle-recommendation-basis">{recommendation.basis}{recommendation.contextNote ? ` · ${recommendation.contextNote}` : ''}</small>
+                          {isDiscarded && <p className="cycle-recommendation-discard">Motivo: {reasons[decision?.reason || ''] || 'Descartada pela equipe'}.</p>}
+                          {(isAdopted || isAlreadyInAssessment) && recommendation.assessmentId && (
+                            <button type="button" className="btn btn-secondary btn-xs mt-2" onClick={() => onOpenRisk?.(recommendation.assessmentId || undefined)}>
+                              Abrir avaliação técnica <i className="fa-solid fa-arrow-right ml-1" aria-hidden="true" />
+                            </button>
                           )}
-                          {hypo.hypothesis && (
-                            <p className="text-xs color-text-secondary m-0">
-                              <strong>Hipótese técnica:</strong> {hypo.hypothesis}
-                            </p>
-                          )}
-                          {hypo.recommendedInvestigation && (
-                            <div className="p-2 bg-surface rounded border border-border text-xs">
-                              <strong className="text-primary block mb-1">Medida preventiva sugerida para validação:</strong>
-                              <span>{hypo.recommendedInvestigation}</span>
+                          {!isViewer && !decision && (
+                            <div className="cycle-recommendation-controls">
+                              {editingRecommendation === recommendation.factorKey ? (
+                                <div className="cycle-recommendation-editor">
+                                  <label className="form-label" htmlFor={`recommendation-edit-${recommendation.factorKey}`}>Ajuste a medida</label>
+                                  <textarea id={`recommendation-edit-${recommendation.factorKey}`} className="form-textarea" rows={3} maxLength={1000} value={editedAction} onChange={(event) => setEditedAction(event.target.value)} />
+                                  <div className="flex gap-2 flex-wrap"><button type="button" className="btn btn-primary btn-xs" disabled={recommendationBusy === recommendation.factorKey} onClick={() => void decideRecommendation(recommendation, 'adjust')}>{recommendationBusy === recommendation.factorKey ? 'Salvando…' : 'Salvar ajuste'}</button><button type="button" className="btn btn-ghost btn-xs" onClick={() => { setEditingRecommendation(null); setEditedAction(''); }}>Cancelar</button></div>
+                                </div>
+                              ) : discardingRecommendation === recommendation.factorKey ? (
+                                <div className="cycle-recommendation-editor">
+                                  <label className="form-label" htmlFor={`recommendation-reason-${recommendation.factorKey}`}>Por que descartar?</label>
+                                  <select id={`recommendation-reason-${recommendation.factorKey}`} className="form-select" value={discardReason} onChange={(event) => setDiscardReason(event.target.value)}>
+                                    <option value="">Selecione um motivo</option>
+                                    <option value="already_addressed">Já foi tratada</option><option value="not_applicable">Não se aplica a este grupo</option><option value="duplicate">Recomendação repetida</option><option value="no_measure_needed">Analisada; sem medida necessária</option><option value="other">Outro motivo</option>
+                                  </select>
+                                  {discardReason === 'other' && <textarea className="form-textarea" rows={2} maxLength={300} value={discardNote} onChange={(event) => setDiscardNote(event.target.value)} placeholder="Explique brevemente" aria-label="Explique o motivo do descarte" />}
+                                  <div className="flex gap-2 flex-wrap"><button type="button" className="btn btn-secondary btn-xs" disabled={!discardReason || (discardReason === 'other' && !discardNote.trim()) || recommendationBusy === recommendation.factorKey} onClick={() => void decideRecommendation(recommendation, 'dismiss')}>{recommendationBusy === recommendation.factorKey ? 'Salvando…' : 'Confirmar descarte'}</button><button type="button" className="btn btn-ghost btn-xs" onClick={() => { setDiscardingRecommendation(null); setDiscardReason(''); setDiscardNote(''); }}>Cancelar</button></div>
+                                </div>
+                              ) : (
+                                <div className="flex gap-2 flex-wrap">
+                                  <button type="button" className="btn btn-primary btn-xs" disabled={recommendationBusy === recommendation.factorKey} onClick={() => void decideRecommendation(recommendation, 'adopt')}>Adotar sugestão</button>
+                                  <button type="button" className="btn btn-secondary btn-xs" onClick={() => { setEditingRecommendation(recommendation.factorKey); setEditedAction(recommendation.suggestedAction); }}>Ajustar</button>
+                                  <button type="button" className="btn btn-ghost btn-xs" onClick={() => { setDiscardingRecommendation(recommendation.factorKey); setDiscardReason(''); setDiscardNote(''); }}>Descartar</button>
+                                </div>
+                              )}
                             </div>
                           )}
-                          <div className="pt-2 flex justify-end">
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-xs"
-                              onClick={() => handleAdoptProposal(hypo)}
-                            >
-                              <i className="fa-solid fa-plus mr-1" aria-hidden="true" /> Adotar no Plano de Ação (5W2H)
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  );
-                })()}
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           )}

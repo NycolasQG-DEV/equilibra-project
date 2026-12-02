@@ -9,6 +9,8 @@ export interface Question {
   options: string[];
 }
 
+type SurveyOptions = string[] | string[][];
+
 export interface RespondViewProps {
   token: string;
   surveyTitle?: string;
@@ -22,8 +24,10 @@ interface SurveyData {
   instrument: { id: string; version: string; name: string; validated?: boolean };
   instructions?: string;
   limitation?: string;
-  options: string[];
+  options?: SurveyOptions;
   factors: Array<{ key: string; label: string; question: string }>;
+  isInvite?: boolean;
+  segments?: Array<{ id: string; name: string }>;
   groupName?: string;
 }
 
@@ -54,6 +58,8 @@ export const RespondView: React.FC<RespondViewProps> = ({
   const [displayedText, setDisplayedText] = useState('');
   const [methodologyNotice, setMethodologyNotice] = useState('');
   const [surveyInstructions, setSurveyInstructions] = useState('');
+  const [segments, setSegments] = useState<Array<{ id: string; name: string }>>([]);
+  const [selectedSegmentId, setSelectedSegmentId] = useState('');
 
   const cardRef = useRef<HTMLDivElement>(null);
   const optionsRef = useRef<HTMLDivElement>(null);
@@ -84,15 +90,33 @@ export const RespondView: React.FC<RespondViewProps> = ({
             setMethodologyNotice(data.limitation || 'Este instrumento ainda não foi validado.');
           }
           setSurveyInstructions(data.instructions || '');
-          if (Array.isArray(data.options) && data.options.length > 0) {
-            setOptionsList(data.options);
+          if (!data.isInvite && Array.isArray(data.segments) && data.segments.length > 0) {
+            setSegments(data.segments);
+            if (data.segments.length === 1) {
+              setSelectedSegmentId(data.segments[0].id);
+            }
           }
-          const mapped: Question[] = data.factors.map((f) => ({
-            id: f.key,
-            label: f.label,
-            text: f.question,
-            options: data.options || ['Nunca', 'Raramente', 'Às vezes', 'Frequentemente', 'Sempre'],
-          }));
+          const fallbackOptions = ['Nunca', 'Raramente', 'Às vezes', 'Frequentemente', 'Sempre'];
+          const configuredOptions = Array.isArray(data.options) ? data.options : [];
+          const firstOptions = configuredOptions[0];
+          if (Array.isArray(firstOptions) && firstOptions.every((option) => typeof option === 'string')) {
+            setOptionsList(firstOptions);
+          } else if (configuredOptions.length > 0 && configuredOptions.every((option) => typeof option === 'string')) {
+            setOptionsList(configuredOptions as string[]);
+          }
+          const mapped: Question[] = data.factors.map((f, index) => {
+            const perQuestionOptions = Array.isArray(configuredOptions[index])
+              ? configuredOptions[index] as string[]
+              : configuredOptions.every((option) => typeof option === 'string')
+                ? configuredOptions as string[]
+                : fallbackOptions;
+            return {
+              id: f.key,
+              label: f.label,
+              text: f.question,
+              options: perQuestionOptions,
+            };
+          });
           setQuestions(mapped);
         } else {
           setErrorMsg('Não foi possível carregar as perguntas desta pesquisa.');
@@ -198,7 +222,10 @@ export const RespondView: React.FC<RespondViewProps> = ({
       if (propOnSubmit) {
         await propOnSubmit(answers);
       } else {
-        await post(`/respond/${token}`, { answers });
+        await post(`/respond/${token}`, {
+          answers,
+          ...(selectedSegmentId ? { segmentId: selectedSegmentId } : {}),
+        });
       }
       setIsSubmitted(true);
     } catch (err: any) {
@@ -292,6 +319,27 @@ export const RespondView: React.FC<RespondViewProps> = ({
             </p>
           </div>
 
+          {segments.length > 1 && (
+            <div className="mb-6 text-left">
+              <label className="label text-xs font-semibold block mb-1.5" htmlFor="respond-segment-select">
+                Seu setor / área
+              </label>
+              <select
+                id="respond-segment-select"
+                className="input w-full text-sm"
+                value={selectedSegmentId}
+                onChange={(e) => setSelectedSegmentId(e.target.value)}
+              >
+                <option value="">Selecione seu setor (opcional)</option>
+                {segments.map((seg) => (
+                  <option key={seg.id} value={seg.id}>
+                    {seg.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <button
             type="button"
             className="btn btn-primary btn-lg w-full"
@@ -363,6 +411,7 @@ export const RespondView: React.FC<RespondViewProps> = ({
 
   // 3. Pergunta Atual
   const currentQuestion = questions[currentStep];
+  const currentOptions = currentQuestion.options?.length ? currentQuestion.options : optionsList;
   const progressPercent = Math.round(((currentStep + 1) / questions.length) * 100);
 
   return (
@@ -396,7 +445,7 @@ export const RespondView: React.FC<RespondViewProps> = ({
 
         {/* Opções de Escala de 1 a 5 */}
         <div ref={optionsRef} className="grid grid-cols-1 gap-2.5">
-          {optionsList.map((optText, idx) => {
+          {currentOptions.map((optText, idx) => {
             const score = idx + 1;
             const isSelected = selectedScore === score || answers[currentQuestion.id] === score;
 

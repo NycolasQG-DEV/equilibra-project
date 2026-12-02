@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { get, post, del } from '../core/api';
+import { get, post, put, del } from '../core/api';
 import { GuidedEmptyState } from '../components/GuidedEmptyState';
 import { ImportMembersModal } from './ImportMembersModal';
 import type { Member, Group } from '../../../types';
 
-export const OrganizationView: React.FC = () => {
+export const OrganizationView: React.FC<{ role?: string }> = ({ role }) => {
+  const canManage = !role || role === 'owner';
   const [tab, setTab] = useState<'people' | 'groups'>('people');
   const [members, setMembers] = useState<Member[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
@@ -20,6 +21,7 @@ export const OrganizationView: React.FC = () => {
   const [memberRole, setMemberRole] = useState('');
   const [memberDept, setMemberDept] = useState('');
   const [memberGroupIds, setMemberGroupIds] = useState<string[]>([]);
+  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [memberSubmitting, setMemberSubmitting] = useState(false);
 
   // Modal de Grupo / GHE
@@ -66,8 +68,27 @@ export const OrganizationView: React.FC = () => {
 
   const openMemberModal = () => {
     setError(null);
+    setEditingMemberId(null);
+    setMemberName('');
+    setMemberEmail('');
+    setMemberRole('');
+    setMemberDept('');
     setMemberStep(1);
     setMemberGroupIds(groups.length > 0 ? [groups[0].id] : []);
+    setMemberModal(true);
+  };
+
+  const openEditMemberModal = (member: Member) => {
+    setError(null);
+    setEditingMemberId(member.id);
+    setMemberName(member.name || '');
+    setMemberEmail(member.email || '');
+    setMemberRole(member.role || '');
+    setMemberDept(member.department || '');
+    setMemberGroupIds(
+      groups.filter((group) => group.memberIds?.includes(member.id)).map((group) => group.id)
+    );
+    setMemberStep(1);
     setMemberModal(true);
   };
 
@@ -86,15 +107,22 @@ export const OrganizationView: React.FC = () => {
     try {
       setMemberSubmitting(true);
       setError(null);
-      await post('/members', {
+      const payload = {
         name: memberName.trim(),
         email: memberEmail.trim(),
-        role: memberRole.trim() || undefined,
-        department: memberDept.trim() || undefined,
+        role: memberRole.trim(),
+        department: memberDept.trim(),
         groupIds: memberGroupIds,
-      });
-      showSuccess('Colaborador adicionado com sucesso!');
+      };
+      if (editingMemberId) {
+        await put(`/members/${editingMemberId}`, payload);
+        showSuccess('Colaborador atualizado.');
+      } else {
+        await post('/members', payload);
+        showSuccess('Colaborador adicionado com sucesso!');
+      }
       setMemberModal(false);
+      setEditingMemberId(null);
       setMemberStep(1);
       setMemberName('');
       setMemberEmail('');
@@ -103,7 +131,7 @@ export const OrganizationView: React.FC = () => {
       setMemberGroupIds([]);
       await loadData();
     } catch (err: any) {
-      setError(err?.message || 'Erro ao criar colaborador.');
+      setError(err?.message || (editingMemberId ? 'Erro ao atualizar colaborador.' : 'Erro ao criar colaborador.'));
     } finally {
       setMemberSubmitting(false);
     }
@@ -171,36 +199,38 @@ export const OrganizationView: React.FC = () => {
             Cadastre colaboradores e organize os setores ou GHEs da empresa ativa.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {tab === 'groups' ? (
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => setGroupModal(true)}
-            >
-              <i className="fa-solid fa-plus mr-1" aria-hidden="true" /> Novo Setor / GHE
-            </button>
-          ) : (
-            <>
-              <button
-                type="button"
-                data-tour="import-sheet"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setImportModal(true)}
-              >
-                <i className="fa-solid fa-file-excel mr-1" aria-hidden="true" /> Importar Planilha
-              </button>
+        {canManage && (
+          <div className="flex flex-wrap items-center gap-2">
+            {tab === 'groups' ? (
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
-                onClick={openMemberModal}
-                data-tour="add-member"
+                onClick={() => setGroupModal(true)}
               >
-                <i className="fa-solid fa-user-plus mr-1" aria-hidden="true" /> Adicionar Colaborador
+                <i className="fa-solid fa-plus mr-1" aria-hidden="true" /> Novo Setor / GHE
               </button>
-            </>
-          )}
-        </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  data-tour="import-sheet"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setImportModal(true)}
+                >
+                  <i className="fa-solid fa-file-excel mr-1" aria-hidden="true" /> Importar Planilha
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={openMemberModal}
+                  data-tour="add-member"
+                >
+                  <i className="fa-solid fa-user-plus mr-1" aria-hidden="true" /> Adicionar Colaborador
+                </button>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       {error && (
@@ -298,15 +328,23 @@ export const OrganizationView: React.FC = () => {
               title="Cadastre os primeiros colaboradores"
               description="Adicione as pessoas que participarão das escutas. Com 5 ou mais em cada setor, os relatórios são anonimizados automaticamente."
               hint="Dica: comece pelo setor com maior exposição a risco."
-              primaryAction={{
-                label: 'Adicionar Colaborador',
-                icon: 'fa-user-plus',
-                onClick: openMemberModal,
-              }}
-              secondaryAction={{
-                label: 'Importar Planilha (.xlsx / .csv)',
-                onClick: () => setImportModal(true),
-              }}
+              primaryAction={
+                canManage
+                  ? {
+                      label: 'Adicionar Colaborador',
+                      icon: 'fa-user-plus',
+                      onClick: openMemberModal,
+                    }
+                  : undefined
+              }
+              secondaryAction={
+                canManage
+                  ? {
+                      label: 'Importar Planilha (.xlsx / .csv)',
+                      onClick: () => setImportModal(true),
+                    }
+                  : undefined
+              }
             />
           )
         ) : (
@@ -319,7 +357,7 @@ export const OrganizationView: React.FC = () => {
                     <th>E-mail</th>
                     <th>Função / Setor</th>
                     <th>Grupos</th>
-                    <th className="text-right">Ações</th>
+                    {canManage && <th className="text-right">Ações</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -355,16 +393,28 @@ export const OrganizationView: React.FC = () => {
                               : <span className="badge badge-neutral text-[10px]">Sem setor</span>}
                           </div>
                         </td>
-                        <td className="text-right">
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-xs text-danger"
-                            onClick={() => handleDeleteMember(m.id)}
-                            title="Remover colaborador"
-                          >
-                            <i className="fa-solid fa-user-minus" aria-hidden="true" />
-                          </button>
-                        </td>
+                        {canManage && (
+                          <td className="text-right">
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-xs"
+                              onClick={() => openEditMemberModal(m)}
+                              title="Editar colaborador"
+                              aria-label={`Editar ${m.name}`}
+                            >
+                              <i className="fa-solid fa-pen" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-xs text-danger"
+                              onClick={() => handleDeleteMember(m.id)}
+                              title="Remover colaborador"
+                              aria-label={`Remover ${m.name}`}
+                            >
+                              <i className="fa-solid fa-user-minus" aria-hidden="true" />
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
@@ -379,11 +429,15 @@ export const OrganizationView: React.FC = () => {
           title="Crie seus setores ou GHEs"
           description="Setores e Grupos Homogêneos de Exposição segmentam os resultados mantendo o anonimato de cada pessoa."
           hint="Mínimo de 5 colaboradores por setor para garantir sigilo estatístico."
-          primaryAction={{
-            label: 'Criar Setor / GHE',
-            icon: 'fa-plus',
-            onClick: () => setGroupModal(true),
-          }}
+          primaryAction={
+            canManage
+              ? {
+                  label: 'Criar Setor / GHE',
+                  icon: 'fa-plus',
+                  onClick: () => setGroupModal(true),
+                }
+              : undefined
+          }
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -419,9 +473,9 @@ export const OrganizationView: React.FC = () => {
           <div className="dialog-box max-w-md" data-tour="member-modal-box">
             <div className="dialog-header flex items-center justify-between pb-3 border-b border-border">
               <div>
-                <h2 className="dialog-title text-sm font-bold m-0 text-primary">Adicionar Colaborador</h2>
+                <h2 className="dialog-title text-sm font-bold m-0 text-primary">{editingMemberId ? 'Editar Colaborador' : 'Adicionar Colaborador'}</h2>
                 <span className="text-[11px] color-text-muted">
-                  {memberStep === 1 ? 'Etapa 1 de 2 · Identificação' : 'Etapa 2 de 2 · Cargo & Grupos (opcional)'}
+                  {memberStep === 1 ? 'Etapa 1 de 2 · Identificação' : 'Etapa 2 de 2 · Cargo & Grupos'}
                 </span>
               </div>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMemberModal(false)}>
@@ -520,7 +574,7 @@ export const OrganizationView: React.FC = () => {
                   ) : memberSubmitting ? (
                     'Salvando...'
                   ) : (
-                    'Concluir Cadastro'
+                    editingMemberId ? 'Salvar alterações' : 'Concluir Cadastro'
                   )}
                 </button>
               </div>

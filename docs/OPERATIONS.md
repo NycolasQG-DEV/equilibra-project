@@ -39,6 +39,16 @@ node scripts/seedConsolidatedCompany.js
 
 A base gerada por `seedConsolidatedCompany.js` popula 181 colaboradores distribuídos em 7 departamentos reais, 4 ciclos fechados compatíveis para análise de tendência temporal, 1 ciclo HSE de 35 itens, 1 ciclo suprimido por sobreposição estatística, 1 ciclo aberto com 58% de quórum e 4 planos de ação em estágios distintos de maturidade.
 
+### 1.3 Configuração de e-mail
+
+Configure um provedor localmente em `.env` (use `.env.example` como base) ou no painel de variáveis de ambiente do Render. Não coloque credenciais no Git.
+
+- **Gmail OAuth:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` e `EMAIL_FROM`. O remetente deve ser a conta Gmail autorizada ou um alias configurado nela.
+- **Resend:** `RESEND_API_KEY` e `EMAIL_FROM` verificado no Resend.
+- **SMTP:** `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`; para Gmail, use senha de app.
+
+O serviço escolhe Resend quando `RESEND_API_KEY` existe. Sem essa chave, usa Gmail OAuth; se Gmail falhar, tenta SMTP. Ao renovar token no `.env`, reinicie o servidor. No Render, atualize `GOOGLE_REFRESH_TOKEN` e aplique o deploy/restart. Variáveis já definidas no sistema têm prioridade sobre `.env`.
+
 ---
 
 ## 2. Ciclo de Vida da Pesquisa e Agendamento
@@ -121,7 +131,7 @@ O serviço `src/services/reportExportService.js` disponibiliza o relatório téc
 - O processo obtém bloqueio exclusivo de escrita por diretório para prevenir concorrência de múltiplos nós.
 
 ### 5.2 Criptografia de Dados Pessoais
-- Telefones de colaboradores são criptografados com **AES-256-GCM** antes de serem gravados em disco.
+- Dados de colaboradores armazenados limitam-se a nome e e-mail.
 - A chave mestra é derivada de `data/.identity-key` ou injetada em produção via variável de ambiente `EQUILIBRA_DATA_KEY` (32 bytes em base64).
 - As respostas dos colaboradores não contêm nenhuma referência a `memberId` ou dados identificadores (coleta anônima e desvinculada).
 

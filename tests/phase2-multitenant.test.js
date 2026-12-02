@@ -8,7 +8,6 @@ const directory = fs.mkdtempSync(
   path.join(os.tmpdir(), "equilibra-phase2-tenant-"),
 );
 process.env.EQUILIBRA_DATA_DIR = directory;
-process.env.BILLING_ENFORCE = "false";
 
 const app = require("../src/server");
 

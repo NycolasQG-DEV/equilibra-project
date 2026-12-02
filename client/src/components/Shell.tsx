@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { BrandMark } from './BrandMark';
 
 interface OrgSummary {
   id: string;
@@ -9,6 +10,7 @@ interface OrgSummary {
 
 interface ShellProps {
   currentRoute: string;
+  notificationCounts?: Partial<Record<'pesquisas' | 'resultados' | 'riscos', number>>;
   user?: { name: string; email: string; companyName: string; role?: string; avatarUrl?: string | null } | null;
   organizations?: OrgSummary[];
   activeOrgId?: string;
@@ -20,6 +22,7 @@ interface ShellProps {
 
 export const Shell: React.FC<ShellProps> = ({
   currentRoute,
+  notificationCounts = {},
   user,
   organizations = [],
   activeOrgId = '',
@@ -51,15 +54,31 @@ export const Shell: React.FC<ShellProps> = ({
     };
   }, [orgMenuOpen]);
 
-  const navItems = [
+  const primaryNavItems = [
     { id: 'hoje', label: 'Hoje', icon: 'fa-house', description: 'Visão geral' },
     { id: 'organizacao', label: 'Equipe', icon: 'fa-users-gear', description: 'Colaboradores e setores' },
-    { id: 'pesquisas', label: 'Pesquisas', icon: 'fa-clipboard-list', description: 'Coletas HSE-IT' },
-    { id: 'resultados', label: 'Resultados', icon: 'fa-chart-pie', description: 'Relatórios por setor' },
-    { id: 'riscos', label: 'Riscos NR-1', icon: 'fa-shield-halved', description: 'Matriz 5×5 e PGR' },
-    { id: 'acoes', label: 'Plano de Ação', icon: 'fa-list-check', description: 'Ações 5W2H' },
-    { id: 'configuracoes', label: 'Configurações', icon: 'fa-gear', description: 'Conta e assinatura' },
   ];
+
+  const preventionNavItems = [
+    { id: 'pesquisas', label: 'Pesquisas', icon: 'fa-clipboard-list', description: 'Inicie e acompanhe uma coleta', alert: 'pesquisas encerradas' },
+    { id: 'resultados', label: 'Resultados', icon: 'fa-chart-pie', description: 'Veja resultados e recomendações', alert: 'resultados disponíveis' },
+    { id: 'riscos', label: 'Avaliar riscos', icon: 'fa-shield-halved', description: 'Revise sinais e avaliações técnicas', alert: 'sinais aguardando revisão' },
+  ];
+
+  const trackingNavItems = [
+    { id: 'acoes', label: 'Medidas', icon: 'fa-list-check', description: 'Acompanhamento contínuo entre pesquisas' },
+  ];
+
+  const accountNavItems = [
+    { id: 'configuracoes', label: 'Configurações', icon: 'fa-gear', description: 'Dados da conta' },
+  ];
+
+  const isActionResponsible = user?.role === 'action_responsible';
+  const responsibleNavItems = [
+        { id: 'hoje', label: 'Hoje', icon: 'fa-house', description: 'Suas pendências' },
+        { id: 'acoes', label: 'Minhas Medidas', icon: 'fa-list-check', description: 'Atribuições e execução' },
+        { id: 'configuracoes', label: 'Minha Conta', icon: 'fa-gear', description: 'Perfil e senha' },
+      ];
 
   const initials = user?.name
     ? user.name
@@ -106,7 +125,7 @@ export const Shell: React.FC<ShellProps> = ({
         {/* Brand */}
         <div className="shell-brand">
           <div className="shell-brand-icon-wrap">
-            <i className="fa-solid fa-scale-balanced shell-brand-icon" aria-hidden="true" />
+            <BrandMark size={34} />
           </div>
           <div className="shell-brand-info">
             <span className="shell-brand-title">Equilibra</span>
@@ -143,7 +162,7 @@ export const Shell: React.FC<ShellProps> = ({
 
         {/* Nav */}
         <nav className="shell-nav" aria-label="Navegação principal">
-          {navItems.map((item) => {
+          {isActionResponsible ? responsibleNavItems.map((item) => {
             const isActive = currentRoute === item.id;
             return (
               <button
@@ -155,11 +174,119 @@ export const Shell: React.FC<ShellProps> = ({
                 title={item.description}
                 aria-current={isActive ? 'page' : undefined}
               >
-                <i className={`fa-solid ${item.icon} shell-nav-icon`} aria-hidden="true" />
-                <span className="shell-nav-label">{item.label}</span>
+                <span className="shell-nav-icon-wrap">
+                  <i className={`fa-solid ${item.icon} shell-nav-icon`} aria-hidden="true" />
+                </span>
+                <span className="shell-nav-copy">
+                  <span className="shell-nav-label">{item.label}</span>
+                  <span className="shell-nav-description">{item.description}</span>
+                </span>
               </button>
             );
-          })}
+          }) : (
+            <>
+              <div className="shell-nav-group">
+                {primaryNavItems.map((item) => {
+                  const isActive = currentRoute === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-nav={item.id}
+                      className={`shell-nav-link ${isActive ? 'active' : ''}`}
+                      onClick={() => onNavigate(item.id)}
+                      title={item.description}
+                      aria-current={isActive ? 'page' : undefined}
+                    >
+                      <span className="shell-nav-icon-wrap"><i className={`fa-solid ${item.icon} shell-nav-icon`} aria-hidden="true" /></span>
+                      <span className="shell-nav-copy">
+                        <span className="shell-nav-label">{item.label}</span>
+                        <span className="shell-nav-description">{item.description}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="shell-nav-group shell-nav-group--cycle">
+                <span className="shell-nav-group-title">Ciclo de pesquisa</span>
+                {preventionNavItems.map((item) => {
+                  const isActive = currentRoute === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-nav={item.id}
+                      className={`shell-nav-link shell-nav-link--cycle ${isActive ? 'active' : ''}`}
+                      onClick={() => onNavigate(item.id)}
+                      title={(notificationCounts[item.id as keyof typeof notificationCounts] || 0) > 0
+                        ? `${notificationCounts[item.id as keyof typeof notificationCounts]} ${item.alert}`
+                        : item.description}
+                      aria-label={`${item.label}. ${item.description}${notificationCounts[item.id as keyof typeof notificationCounts] ? `. ${notificationCounts[item.id as keyof typeof notificationCounts]} ${item.alert}` : ''}`}
+                      aria-current={isActive ? 'step' : undefined}
+                    >
+                      <span className="shell-nav-icon-wrap">
+                        <i className={`fa-solid ${item.icon} shell-nav-icon`} aria-hidden="true" />
+                        {(notificationCounts[item.id as keyof typeof notificationCounts] || 0) > 0 && (
+                          <span className="shell-nav-step" aria-hidden="true">
+                            {notificationCounts[item.id as keyof typeof notificationCounts]! > 9 ? '9+' : notificationCounts[item.id as keyof typeof notificationCounts]}
+                          </span>
+                        )}
+                      </span>
+                      <span className="shell-nav-copy">
+                        <span className="shell-nav-label">{item.label}</span>
+                        <span className="shell-nav-description">{item.description}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="shell-nav-group shell-nav-group--cycle shell-nav-group--tracking">
+                <span className="shell-nav-group-title">Acompanhamento contínuo</span>
+                {trackingNavItems.map((item) => {
+                  const isActive = currentRoute === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-nav={item.id}
+                      className={`shell-nav-link ${isActive ? 'active' : ''}`}
+                      onClick={() => onNavigate(item.id)}
+                      title={item.description}
+                      aria-current={isActive ? 'page' : undefined}
+                    >
+                      <span className="shell-nav-icon-wrap"><i className={`fa-solid ${item.icon} shell-nav-icon`} aria-hidden="true" /></span>
+                      <span className="shell-nav-copy">
+                        <span className="shell-nav-label">{item.label}</span>
+                        <span className="shell-nav-description">{item.description}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="shell-nav-group shell-nav-group--account">
+                {accountNavItems.map((item) => {
+                  const isActive = currentRoute === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-nav={item.id}
+                      className={`shell-nav-link ${isActive ? 'active' : ''}`}
+                      onClick={() => onNavigate(item.id)}
+                      title={item.description}
+                      aria-current={isActive ? 'page' : undefined}
+                    >
+                      <span className="shell-nav-icon-wrap"><i className={`fa-solid ${item.icon} shell-nav-icon`} aria-hidden="true" /></span>
+                      <span className="shell-nav-copy">
+                        <span className="shell-nav-label">{item.label}</span>
+                        <span className="shell-nav-description">{item.description}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </nav>
 
         {/* Footer do Sidebar: Usuário + Empresa Ativa em um único bloco integrado */}

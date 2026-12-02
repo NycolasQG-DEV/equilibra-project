@@ -69,6 +69,9 @@ router.get(['/respond/:token', '/responder/:token'], (req, res) => {
     maxResponses,
     responseCount: responses.length,
     isInvite: Boolean(invitation),
+    segments: !invitation
+      ? (survey.segments || []).map((s) => ({ id: s.id, name: s.name }))
+      : [],
     groupName: survey.groupNamesSnapshot?.join(', ') || 'Geral',
   });
 });
@@ -107,6 +110,9 @@ router.post(['/respond/:token', '/responder/:token'], perTokenLimiter, (req, res
   }
 
   const segmentId = invitation ? invitation.segmentId : req.body.segmentId || null;
+  if (segmentId && !(survey.segments || []).some((segment) => segment.id === segmentId)) {
+    return fail(res, 400, 'Selecione um setor válido para esta pesquisa.');
+  }
   const submittedDay = new Date().toISOString().slice(0, 10);
   const newResponse = {
     id: id(),

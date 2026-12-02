@@ -12,7 +12,7 @@
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import '../styles/ai-pet.css';
-import { post } from '../core/api';
+import { ApiError, post } from '../core/api';
 import { useTourReadiness, MIN_MEMBERS_PER_SECTOR } from '../hooks/useTourReadiness';
 
 // ── Tipos ──────────────────────────────────────────────────────────────────
@@ -79,6 +79,7 @@ interface GuidedStep {
 
 interface AIPetProps {
   currentRoute: string;
+  userId: string;
   companyName?: string;
   onNavigate?: (route: string) => void;
 }
@@ -138,8 +139,8 @@ const OVERVIEW_STEPS: TourStep[] = [
   {
     id: 'results',
     metaLabel: '3 · Resultados',
-    title: 'Resultados & Dossiê',
-    text: 'Veja o semáforo por dimensão e exporte o Dossiê NR-1 em PDF.',
+    title: 'Resultados do ciclo',
+    text: 'Veja o resultado consolidado. A plataforma também destaca sinais e sugere próximos passos.',
     route: 'resultados',
     targetSelector: '[data-nav="resultados"]',
     position: 'right',
@@ -147,8 +148,8 @@ const OVERVIEW_STEPS: TourStep[] = [
   {
     id: 'risks',
     metaLabel: '4 · Riscos',
-    title: 'Matriz 5×5 & AEP',
-    text: 'Classifique riscos psicossociais e registre evidências de campo.',
+    title: 'Sinais e avaliação técnica',
+    text: 'Revise os sinais encontrados. Confirme o contexto antes de iniciar uma avaliação técnica.',
     route: 'riscos',
     targetSelector: '[data-tour="risk-tabs"]',
     fallbackSelector: '[data-nav="riscos"]',
@@ -157,8 +158,8 @@ const OVERVIEW_STEPS: TourStep[] = [
   {
     id: 'actions',
     metaLabel: '5 · Ações',
-    title: 'Plano 5W2H',
-    text: 'Crie planos preventivos passo a passo e meça a eficácia.',
+    title: 'Medidas preventivas',
+    text: 'Acompanhe medidas, responsáveis e revisões de eficácia entre ciclos.',
     route: 'acoes',
     targetSelector: '[data-tour="new-action"]',
     fallbackSelector: '[data-nav="acoes"]',
@@ -476,8 +477,33 @@ function renderTypedSegments(segments: TextSegment[], visibleChars: number): Rea
   return out;
 }
 
+function renderInlineMessage(text: string, keyPrefix: string): React.ReactNode[] {
+  return parseSegments(text).segments.map((segment, index) => (
+    segment.bold
+      ? <strong key={`${keyPrefix}-${index}`}>{segment.text}</strong>
+      : <React.Fragment key={`${keyPrefix}-${index}`}>{segment.text}</React.Fragment>
+  ));
+}
+
+function renderChatMessage(content: string): React.ReactNode {
+  const blocks = content.trim().split(/\n\s*\n/).filter(Boolean);
+  return blocks.map((block, blockIndex) => {
+    const lines = block.split('\n').map((line) => line.trim()).filter(Boolean);
+    if (!lines.length) return null;
+    const heading = lines.length === 1 ? lines[0].match(/^#{1,3}\s+(.+)$/) : null;
+    if (heading) return <strong className="equi-message-heading" key={`block-${blockIndex}`}>{renderInlineMessage(heading[1], `heading-${blockIndex}`)}</strong>;
+    if (lines.every((line) => /^[-*]\s+/.test(line))) {
+      return <ul className="equi-message-list" key={`block-${blockIndex}`}>{lines.map((line, index) => <li key={`item-${index}`}>{renderInlineMessage(line.replace(/^[-*]\s+/, ''), `list-${blockIndex}-${index}`)}</li>)}</ul>;
+    }
+    if (lines.every((line) => /^\d+[.)]\s+/.test(line))) {
+      return <ol className="equi-message-list" key={`block-${blockIndex}`}>{lines.map((line, index) => <li key={`item-${index}`}>{renderInlineMessage(line.replace(/^\d+[.)]\s+/, ''), `ordered-${blockIndex}-${index}`)}</li>)}</ol>;
+    }
+    return <p className="equi-message-paragraph" key={`block-${blockIndex}`}>{lines.map((line, index) => <React.Fragment key={`line-${index}`}>{index > 0 && <br />}{renderInlineMessage(line, `paragraph-${blockIndex}-${index}`)}</React.Fragment>)}</p>;
+  });
+}
+
 // ── Componente principal ───────────────────────────────────────────────────
-export const AIPet: React.FC<AIPetProps> = ({ currentRoute, companyName, onNavigate }) => {
+export const AIPet: React.FC<AIPetProps> = ({ currentRoute, userId, companyName, onNavigate }) => {
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputValue, setInputValue] = useState('');
@@ -512,6 +538,7 @@ export const AIPet: React.FC<AIPetProps> = ({ currentRoute, companyName, onNavig
   const currentOverviewStep = OVERVIEW_STEPS[overviewStep];
   const currentGuidedStep = GUIDED_STEPS[guidedStepId];
   const isOverview = tourPhase === 'overview';
+  const userTourKey = `${TOUR_KEY}:${userId}`;
 
   const stepCtx = useCallback(
     (): StepContext => ({
@@ -558,12 +585,15 @@ export const AIPet: React.FC<AIPetProps> = ({ currentRoute, companyName, onNavig
 
   // ── Inicializa automaticamente para novos usuários ──────────────────────
   useEffect(() => {
-    const tourDone = localStorage.getItem(TOUR_KEY);
+    const tourDone = localStorage.getItem(userTourKey);
+    setTourActive(false);
+    setTourPhase('overview');
+    setOverviewStep(0);
     if (!tourDone) {
       const timer = setTimeout(() => setTourActive(true), 1200);
       return () => clearTimeout(timer);
     }
-  }, []);
+  }, [userTourKey]);
 
   // ── Encontra elemento alvo ──────────────────────────────────────────────
   const findTarget = useCallback((sel?: string, fallback?: string): Element | null => {
@@ -697,7 +727,7 @@ export const AIPet: React.FC<AIPetProps> = ({ currentRoute, companyName, onNavig
         {
           role: 'assistant',
           content:
-            'Oi! 👋 Sou o Equi, seu assistente de NR-1. Pergunte sobre pesquisas, riscos, HSE-IT ou planos de ação.',
+            'Oi. O que você está tentando resolver na plataforma?',
         },
       ]);
     }
@@ -713,14 +743,14 @@ export const AIPet: React.FC<AIPetProps> = ({ currentRoute, companyName, onNavig
       const newMessages: Message[] = [...messages, { role: 'user', content: text }];
 
       if (forceTour || isTutorialRequest(text)) {
-        const hasDoneTourBefore = Boolean(localStorage.getItem(TOUR_KEY));
+        const hasDoneTourBefore = Boolean(localStorage.getItem(userTourKey));
         setMessages([
           ...newMessages,
           {
             role: 'assistant',
             content: hasDoneTourBefore
-              ? 'Claro! Vou iniciar o tutorial da plataforma agora. 🚀'
-              : 'O tutorial inicial já vai começar! Vou iniciar para você agora. 🚀',
+              ? 'Vou iniciar o tutorial da plataforma agora.'
+              : 'O tutorial inicial vai começar agora.',
           },
         ]);
         setInputValue('');
@@ -740,25 +770,31 @@ export const AIPet: React.FC<AIPetProps> = ({ currentRoute, companyName, onNavig
       setInputValue('');
       setIsLoading(true);
       setIsSpeaking(false);
+      const typingStartedAt = performance.now();
       try {
         const response = await post<{ reply: string }>('/assistant/chat', {
           messages: newMessages,
           context: { route: currentRoute, companyName: companyName || '' },
         });
         const reply = response?.reply || 'Desculpe, não consegui gerar uma resposta agora.';
+        const targetTypingTime = Math.min(1800, Math.max(650, reply.length * 9));
+        const remainingTypingTime = targetTypingTime - (performance.now() - typingStartedAt);
+        if (remainingTypingTime > 0) await new Promise((resolve) => window.setTimeout(resolve, remainingTypingTime));
         setMessages((prev) => [...prev, { role: 'assistant', content: reply }]);
         setIsSpeaking(true);
         setTimeout(() => setIsSpeaking(false), 1500);
-      } catch {
-        setMessages((prev) => [
-          ...prev,
-          { role: 'assistant', content: 'Ops, estou temporariamente indisponível. Tente novamente em instantes.' },
-        ]);
+      } catch (err) {
+        console.error('[Equi] Chat error:', err);
+        const message =
+          err instanceof ApiError && err.status === 503
+            ? err.message
+            : 'Não consegui responder agora. Tente novamente em instantes.';
+        setMessages((prev) => [...prev, { role: 'assistant', content: message }]);
       } finally {
         setIsLoading(false);
       }
     },
-    [isLoading, messages, currentRoute, companyName, readiness],
+    [isLoading, messages, currentRoute, companyName, readiness, userTourKey],
   );
 
   const handleSend = useCallback(() => {
@@ -784,22 +820,22 @@ export const AIPet: React.FC<AIPetProps> = ({ currentRoute, companyName, onNavig
 
   // ── Tour: ações ────────────────────────────────────────────────────────
   const handleTourSkip = useCallback(() => {
-    localStorage.setItem(TOUR_KEY, 'true');
+    localStorage.setItem(userTourKey, 'true');
     setTourActive(false);
     setTourPhase('overview');
     setOverviewStep(0);
     setGuidedStepId('g-check');
     setGuardMsg(null);
-  }, []);
+  }, [userTourKey]);
 
   const handleOverviewNext = useCallback(() => {
     if (overviewStep < OVERVIEW_STEPS.length - 1) {
       setOverviewStep((s) => s + 1);
     } else {
-      localStorage.setItem(TOUR_KEY, 'true');
+      localStorage.setItem(userTourKey, 'true');
       setTourActive(false);
     }
-  }, [overviewStep]);
+  }, [overviewStep, userTourKey]);
 
   const handleOverviewPrev = useCallback(() => {
     setOverviewStep((s) => Math.max(0, s - 1));
@@ -827,7 +863,7 @@ export const AIPet: React.FC<AIPetProps> = ({ currentRoute, companyName, onNavig
       setGuardMsg(null);
 
       if (step.id === 'g-done') {
-        localStorage.setItem(TOUR_KEY, 'true');
+        localStorage.setItem(userTourKey, 'true');
         setTourActive(false);
         setTourPhase('overview');
         setGuidedStepId('g-check');
@@ -843,7 +879,7 @@ export const AIPet: React.FC<AIPetProps> = ({ currentRoute, companyName, onNavig
       const nextId = overrideNextId ?? step.nextId;
       if (nextId) setGuidedStepId(nextId);
     },
-    [currentGuidedStep, stepCtx],
+    [currentGuidedStep, stepCtx, userTourKey],
   );
 
   const handleGuidedAlt = useCallback(() => {
@@ -982,7 +1018,7 @@ export const AIPet: React.FC<AIPetProps> = ({ currentRoute, companyName, onNavig
               className={`equi-tour-avatar ${isTyping ? 'equi-tour-avatar--typing' : ''}`}
               aria-hidden="true"
             >
-              🤖
+              <img className="equi-ai-mark" src="/equi-ai-icon.svg" alt="" />
             </div>
             <div className="equi-tour-meta">
               <div className="equi-tour-meta-label">{metaLabel}</div>
@@ -1105,7 +1141,7 @@ export const AIPet: React.FC<AIPetProps> = ({ currentRoute, companyName, onNavig
     return (
       <div className="equi-panel" role="dialog" aria-modal="true" aria-label="Chat com Equi">
         <div className="equi-panel-header">
-          <div className="equi-panel-avatar" aria-hidden="true">🤖</div>
+          <div className="equi-panel-avatar" aria-hidden="true"><img className="equi-ai-mark" src="/equi-ai-icon.svg" alt="" /></div>
           <div className="equi-panel-title">
             <strong>Equi</strong>
             <span>Assistente NR-1 · Sempre disponível</span>
@@ -1123,8 +1159,8 @@ export const AIPet: React.FC<AIPetProps> = ({ currentRoute, companyName, onNavig
         <div className="equi-messages" role="log" aria-live="polite" aria-label="Conversa com Equi">
           {messages.map((msg, i) => (
             <div key={i} className={`equi-msg equi-msg--${msg.role}`}>
-              {msg.role === 'assistant' && <div className="equi-msg-icon" aria-hidden="true">🤖</div>}
-              <div className="equi-bubble">{msg.content}</div>
+              {msg.role === 'assistant' && <div className="equi-msg-icon" aria-hidden="true"><img className="equi-ai-mark" src="/equi-ai-icon.svg" alt="" /></div>}
+              <div className="equi-bubble">{msg.role === 'assistant' ? renderChatMessage(msg.content) : msg.content}</div>
             </div>
           ))}
           {messages.length <= 1 && !isLoading && (
@@ -1146,8 +1182,8 @@ export const AIPet: React.FC<AIPetProps> = ({ currentRoute, companyName, onNavig
           )}
           {isLoading && (
             <div className="equi-msg equi-msg--assistant">
-              <div className="equi-msg-icon" aria-hidden="true">🤖</div>
-              <div className="equi-bubble equi-typing" aria-label="Equi está digitando">
+              <div className="equi-msg-icon" aria-hidden="true"><img className="equi-ai-mark" src="/equi-ai-icon.svg" alt="" /></div>
+              <div className="equi-bubble equi-typing" role="status" aria-label="Equi está digitando">
                 <div className="equi-dot" />
                 <div className="equi-dot" />
                 <div className="equi-dot" />
@@ -1200,7 +1236,7 @@ export const AIPet: React.FC<AIPetProps> = ({ currentRoute, companyName, onNavig
           aria-expanded={isChatOpen}
           title="Equi — Assistente NR-1"
         >
-          <div className={`equi-avatar ${isSpeaking ? 'equi-avatar--speaking' : ''}`}>🤖</div>
+          <div className={`equi-avatar ${isSpeaking ? 'equi-avatar--speaking' : ''}`}><img className="equi-ai-mark" src="/equi-ai-icon.svg" alt="" /></div>
           {hasUnread && !isChatOpen && (
             <div className="equi-badge" aria-label="Nova mensagem">
               1

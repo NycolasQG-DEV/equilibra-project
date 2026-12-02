@@ -19,7 +19,6 @@ const path = require('node:path');
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'equilibra-phase7-ai-'));
 process.env.EQUILIBRA_DATA_DIR = directory;
-process.env.BILLING_ENFORCE = 'false';
 process.env.GROQ_API_KEY = ''; // Garante execução determinística e offline no teste
 
 const app = require('../src/server');

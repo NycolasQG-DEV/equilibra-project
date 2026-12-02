@@ -174,10 +174,6 @@ class DataGen:
         self._used_emails.add(addr)
         return addr
 
-    def phone(self) -> str:
-        ddd = self.rng.choice(["11", "21", "31", "41", "51", "19", "61"])
-        return f"({ddd}) 9{self.rng.randint(1000, 9999)}-{self.rng.randint(1000, 9999)}"
-
     def cnpj(self) -> str:
         n1 = self.rng.randint(10, 99)
         n2 = self.rng.randint(100, 999)
@@ -468,8 +464,7 @@ class EquilibraDemoRunner:
         for i in range(self.num_employees):
             c_name = self.gen.name()
             c_email = self.gen.email(c_name)
-            c_phone = self.gen.phone()
-            res = self.api.post("/members", {"name": c_name, "email": c_email, "phone": c_phone})
+            res = self.api.post("/members", {"name": c_name, "email": c_email})
             if res and res.get("id"):
                 self.members.append(res)
                 created += 1

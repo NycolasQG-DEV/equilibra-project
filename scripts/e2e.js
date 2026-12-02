@@ -10,7 +10,6 @@ const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'equilibra-e2e-'));
 process.env.EQUILIBRA_DATA_DIR = tempDir;
 process.env.NODE_ENV = 'test';
 process.env.GROQ_API_KEY = '';
-process.env.BILLING_ENFORCE = 'false';
 
 const app = require('../src/server');
 const storage = require('../src/config/equilibraStorage');

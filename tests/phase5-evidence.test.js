@@ -19,7 +19,6 @@ const path = require('node:path');
 // ─── Setup isolado de storage ─────────────────────────────────────────────────
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'equilibra-phase5-ev-'));
 process.env.EQUILIBRA_DATA_DIR = directory;
-process.env.BILLING_ENFORCE = 'false';
 
 const app = require('../src/server');
 

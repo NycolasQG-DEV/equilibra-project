@@ -1,24 +1,45 @@
 const path = require('node:path');
 const fs = require('node:fs');
+const { createHash } = require('node:crypto');
 const nodemailer = require('nodemailer');
+
+const projectEnvPath = path.join(__dirname, '..', '..', '.env');
+if (process.env.NODE_ENV !== 'test' && typeof process.loadEnvFile === 'function' && fs.existsSync(projectEnvPath)) {
+  process.loadEnvFile(projectEnvPath);
+}
 
 // ─── Gmail REST API (OAuth2 via HTTPS) ───────────────────────────────────────
 // Envia diretamente pela API REST do Gmail (porta 443/HTTPS).
 // Funciona em qualquer ambiente cloud — não usa portas SMTP.
 let gmailOAuth2Client = null;
+let gmailOAuth2ConfigFingerprint = '';
+
+function cleanEnv(value) {
+  return typeof value === 'string' ? value.trim().replace(/^['"]|['"]$/g, '') : '';
+}
 
 function getGmailOAuth2Client() {
-  const clientId = process.env.GOOGLE_CLIENT_ID;
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  const refreshToken = process.env.GOOGLE_REFRESH_TOKEN;
+  const cleanEnv = (v) => (typeof v === 'string' ? v.trim().replace(/^["']|["']$/g, '') : '');
+  const clientId = cleanEnv(process.env.GOOGLE_CLIENT_ID);
+  const clientSecret = cleanEnv(process.env.GOOGLE_CLIENT_SECRET);
+  const refreshToken = cleanEnv(process.env.GOOGLE_REFRESH_TOKEN);
 
-  if (!clientId || !clientSecret || !refreshToken) return null;
-  if (gmailOAuth2Client) return gmailOAuth2Client;
+  if (!clientId || !clientSecret || !refreshToken) {
+    gmailOAuth2Client = null;
+    gmailOAuth2ConfigFingerprint = '';
+    return null;
+  }
+
+  const fingerprint = createHash('sha256')
+    .update(`${clientId}\0${clientSecret}\0${refreshToken}`)
+    .digest('hex');
+  if (gmailOAuth2Client && gmailOAuth2ConfigFingerprint === fingerprint) return gmailOAuth2Client;
 
   const { google } = require('googleapis');
   const oauth2Client = new google.auth.OAuth2(clientId, clientSecret, 'https://developers.google.com/oauthplayground');
   oauth2Client.setCredentials({ refresh_token: refreshToken });
   gmailOAuth2Client = oauth2Client;
+  gmailOAuth2ConfigFingerprint = fingerprint;
   console.log('[GMAIL-API] Cliente OAuth2 criado (REST API via HTTPS).');
   return gmailOAuth2Client;
 }
@@ -35,7 +56,7 @@ async function sendViaGmailApi({ from, to, subject, text, html }) {
   // Monta o e-mail no formato RFC 2822
   const boundary = `boundary_${Date.now()}`;
   const rawLines = [
-    `From: ${from}`,
+    ...(from ? [`From: ${from}`] : []),
     `To: ${to}`,
     `Subject: =?UTF-8?B?${Buffer.from(subject).toString('base64')}?=`,
     'MIME-Version: 1.0',
@@ -150,7 +171,6 @@ async function sendInviteEmail({ to, name, surveyTitle, link, cycle }) {
     return { ok: false, error: 'E-mail inválido ou ausente' };
   }
 
-  const from = process.env.EMAIL_FROM || process.env.SMTP_FROM || (process.env.SMTP_USER ? `Equilibra <${process.env.SMTP_USER}>` : 'Equilibra <nao-responder@equilibra.app>');
   const subject = `Convite para Pesquisa: ${surveyTitle || 'Condições de Trabalho'}`;
 
   // Se o e-mail for de teste/fictício ou se estivermos executando suíte de testes, não envia ao SMTP real
@@ -204,74 +224,7 @@ async function sendInviteEmail({ to, name, surveyTitle, link, cycle }) {
   `;
 
   const text = `Olá, ${name || 'colaborador(a)'}!\n\nVocê foi convidado(a) a participar da pesquisa: ${surveyTitle}.\n\nPara responder, acesse o link abaixo:\n${link}\n\nSuas respostas são analisadas de forma coletiva.`;
-
-  // 1. Provedor transacional HTTPS primário (Resend)
-  if (process.env.RESEND_API_KEY) {
-    try {
-      const response = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        signal: AbortSignal.timeout(15000),
-        headers: {
-          Authorization: `Bearer ${process.env.RESEND_API_KEY.trim()}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ from, to: [to], subject, html, text })
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        const errMsg = data.message || data.error || `HTTP ${response.status}`;
-        console.error(`[RESEND-ERROR] Falha ao enviar para ${to}: ${errMsg}`);
-        return { ok: false, error: errMsg };
-      }
-      return { ok: true, provider: 'resend', messageId: data.id };
-    } catch (err) {
-      console.error(`[RESEND-ERROR] Falha de rede para ${to}:`, err.message);
-      return { ok: false, error: err.message };
-    }
-  }
-
-  // 2. Fallback: Gmail REST API (HTTPS)
-  if (getGmailOAuth2Client()) {
-    try {
-      const data = await Promise.race([
-        sendViaGmailApi({ from, to, subject, text, html }),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout Gmail API (20s)')), 20000))
-      ]);
-      console.log(`[GMAIL-API-SUCCESS] E-mail enviado para ${to} (ID: ${data.id})`);
-      return { ok: true, messageId: data.id };
-    } catch (err) {
-      console.error(`[GMAIL-API-ERROR] Falha ao enviar para ${to}:`, err.message);
-      return { ok: false, error: err.message };
-    }
-  }
-
-  // Fallback: SMTP (pode falhar em cloud hosting)
-  const transporter = getSmtpTransporter();
-  if (!transporter) {
-    const msg = 'Nenhum método de envio configurado. Verifique GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN ou SMTP_USER/PASS.';
-    console.error(`[SMTP-ERROR] ${msg}`);
-    return { ok: false, error: msg };
-  }
-
-  try {
-    const info = await Promise.race([
-      transporter.sendMail({
-        from,
-        to,
-        subject,
-        text,
-        html
-      }),
-      new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('Timeout de envio excedido (15s)')), 15000)
-      )
-    ]);
-    console.log(`[SMTP-SUCCESS] E-mail enviado para ${to} (ID: ${info.messageId})`);
-    return { ok: true, messageId: info.messageId };
-  } catch (err) {
-    console.error(`[SMTP-ERROR] Falha ao enviar para ${to}:`, err.message);
-    return { ok: false, error: err.message };
-  }
+  return sendTransactionalEmail({ to, subject, text, html });
 }
 
 /**
@@ -321,8 +274,91 @@ async function dispatchSurveyViaEmail(survey, links = []) {
   return { dispatched, skipped, errors, error: lastError };
 }
 
+async function sendTransactionalEmail({ to, subject, text, html }) {
+  if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return { ok: false, error: 'E-mail inválido ou ausente' };
+  if (isTestEmailOrEnv(to)) return { ok: true, dryRun: true, simulated: true };
+  const configuredFrom = cleanEnv(process.env.EMAIL_FROM) || cleanEnv(process.env.SMTP_FROM);
+  if (process.env.RESEND_API_KEY) {
+    if (!configuredFrom) return { ok: false, error: 'Configure EMAIL_FROM com um remetente verificado no provedor de e-mail.' };
+    try {
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST', signal: AbortSignal.timeout(15000),
+        headers: { Authorization: `Bearer ${cleanEnv(process.env.RESEND_API_KEY)}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: configuredFrom, to: [to], subject, html, text }),
+      });
+      const data = await response.json().catch(() => ({}));
+      return response.ok ? { ok: true, provider: 'resend', messageId: data.id } : { ok: false, error: data.message || data.error || `HTTP ${response.status}` };
+    } catch (error) { return { ok: false, error: error.message }; }
+  }
+  let gmailError = null;
+  if (getGmailOAuth2Client()) {
+    if (!configuredFrom) {
+      return { ok: false, error: 'Configure EMAIL_FROM com o endereço principal da conta Gmail ou um alias autorizado.' };
+    }
+    try {
+      const data = await Promise.race([sendViaGmailApi({ from: configuredFrom, to, subject, text, html }), new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout Gmail API (20s)')), 20000))]);
+      return { ok: true, provider: 'gmail', messageId: data.id };
+    } catch (error) {
+      gmailError = error?.message || 'Falha na API do Gmail';
+      console.error(`[GMAIL-API-ERROR] Falha ao enviar para ${to}: ${gmailError}`);
+    }
+  }
+  const transporter = getSmtpTransporter();
+  if (!transporter) {
+    if (gmailError) {
+      const friendly = /invalid_grant/i.test(gmailError)
+        ? 'Token OAuth do Gmail expirado ou revogado (invalid_grant). Renove GOOGLE_REFRESH_TOKEN no .env, defina SMTP_PASS ou configure RESEND_API_KEY.'
+        : gmailError;
+      return { ok: false, error: friendly };
+    }
+    return { ok: false, error: 'Nenhum provedor de e-mail está configurado.' };
+  }
+  try {
+    const smtpFrom = configuredFrom || cleanEnv(process.env.SMTP_USER);
+    const info = await Promise.race([transporter.sendMail({ from: smtpFrom, to, subject, text, html }), new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout de envio excedido (15s)')), 15000))]);
+    return { ok: true, provider: 'smtp', messageId: info.messageId };
+  } catch (error) { return { ok: false, error: error.message }; }
+}
+
+const escapeHtml = (value) => String(value || '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+async function sendTeamInvitationEmail({ to, name, company, role, jobTitle, link }) {
+  const safeName = escapeHtml(name), safeCompany = escapeHtml(company), safeRole = escapeHtml(role), safeTitle = escapeHtml(jobTitle);
+  const text = `Olá, ${name}. Você foi convidado para a equipe ${company} no Equilibra como ${role}${jobTitle ? ` (${jobTitle})` : ''}. Aceite o convite: ${link}`;
+  return sendTransactionalEmail({ to, subject: `Convite para a equipe ${company} no Equilibra`, text,
+    html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:24px;color:#18181b"><h1>Convite para a equipe</h1><p>Olá, ${safeName}.</p><p>Você foi convidado para <strong>${safeCompany}</strong> no Equilibra.</p><p>Acesso: ${safeRole}${safeTitle ? ` · ${safeTitle}` : ''}</p><p><a href="${escapeHtml(link)}">Aceitar convite</a></p><p>O convite expira em sete dias.</p></div>` });
+}
+async function sendActionNoticeEmail({ to, name, actionTitle, riskTitle, dueDate, link, kind = 'assigned' }) {
+  const safeName = escapeHtml(name), safeAction = escapeHtml(actionTitle), safeRisk = escapeHtml(riskTitle), safeDate = escapeHtml(dueDate), safeLink = escapeHtml(link);
+  const thanks = kind === 'thanks';
+  const worsened = kind === 'worsened';
+  const subject = thanks
+    ? 'Acompanhamento concluído no Equilibra'
+    : worsened
+      ? 'Alerta: piora observada no acompanhamento de medida'
+      : kind === 'reminder'
+        ? 'Lembrete de medida preventiva no Equilibra'
+        : 'Nova medida preventiva atribuída a você';
+  const heading = thanks
+    ? 'Acompanhamento concluído'
+    : worsened
+      ? 'Alerta de piora no ciclo'
+      : kind === 'reminder'
+        ? 'Lembrete de medida'
+        : 'Medida atribuída';
+  const text = thanks
+    ? `Olá, ${name}. O acompanhamento de “${actionTitle}” foi concluído. Obrigado pela execução. ${link}`
+    : worsened
+      ? `Olá, ${name}. O novo ciclo indicou piora no fator ligado à medida “${actionTitle}” (${riskTitle}). Revise e replaneje em ${link}`
+      : `Olá, ${name}. Medida: ${actionTitle}. Risco relacionado: ${riskTitle}. Prazo: ${dueDate}. Acesse: ${link}`;
+  return sendTransactionalEmail({ to, subject, text,
+    html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:24px;color:#18181b"><h1>${heading}</h1><p>Olá, ${safeName}.</p>${thanks ? `<p>O acompanhamento de <strong>${safeAction}</strong> foi concluído. Obrigado pela execução.</p>` : worsened ? `<p>O novo ciclo apontou piora no fator ligado à medida <strong>${safeAction}</strong> (risco: ${safeRisk}).</p>` : `<p><strong>${safeAction}</strong></p><p>Risco relacionado: ${safeRisk}</p><p>Prazo: ${safeDate}</p>`}<p><a href="${safeLink}">Abrir no Equilibra</a></p></div>` });
+}
+
 module.exports = {
   sendInviteEmail,
-  dispatchSurveyViaEmail
+  dispatchSurveyViaEmail,
+  sendTransactionalEmail,
+  sendTeamInvitationEmail,
+  sendActionNoticeEmail,
 };
 

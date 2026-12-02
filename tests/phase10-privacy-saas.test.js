@@ -1,12 +1,11 @@
 /**
- * FASE 10 — Privacidade (LGPD), Operação & Modelo SaaS (EQ-013, EQ-014, EQ-015)
+ * FASE 10 — Privacidade (LGPD) & Operação (EQ-013, EQ-014, EQ-015)
  *
  * Testa:
  * - Configuração de política de retenção de dados (1 a 60 meses)
  * - Expurgo irreversível de dados brutos de respostas com confirmação obrigatória "PURGAR"
- * - Catálogo de planos e checkout de assinatura SaaS
  * - Mecanismos de backup e integridade de storage
- * - Isolamento multi-tenant das configurações de privacidade e cobrança
+ * - Isolamento multi-tenant das configurações de privacidade
  */
 
 'use strict';
@@ -19,7 +18,6 @@ const path = require('node:path');
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'equilibra-phase10-lgpd-'));
 process.env.EQUILIBRA_DATA_DIR = directory;
-process.env.BILLING_ENFORCE = 'false';
 process.env.GROQ_API_KEY = '';
 
 const app = require('../src/server');
@@ -52,7 +50,7 @@ async function register(base, email, company) {
   return { cookie: r.cookie, account: r.body };
 }
 
-describe('FASE 10 — Privacidade LGPD, Operação & Modelo SaaS', () => {
+describe('FASE 10 — Privacidade LGPD & Operação', () => {
   let server, base, userA, userB;
 
   before(async () => {
@@ -117,21 +115,7 @@ describe('FASE 10 — Privacidade LGPD, Operação & Modelo SaaS', () => {
     assert.equal(okRes.body.months, 12);
   });
 
-  // ── 4. Consulta de Planos SaaS e Configuração de Cobrança ─────────────
-  it('disponibiliza planos de assinatura B2B no endpoint /management/billing', async () => {
-    const res = await call(base, '/management/billing', 'GET', null, userA.cookie);
-    assert.equal(res.status, 200);
-    assert.ok(Array.isArray(res.body.plans), 'Deve retornar lista de planos');
-    assert.ok(res.body.plans.length >= 1, 'Deve conter pelo menos um plano configurado');
-
-    const firstPlan = res.body.plans[0];
-    assert.ok(firstPlan.id);
-    assert.ok(firstPlan.name);
-    assert.ok(firstPlan.amountCents !== undefined, 'Plano deve conter amountCents');
-    assert.ok(firstPlan.members !== undefined, 'Plano deve conter limite de membros');
-  });
-
-  // ── 5. Mecanismo de Backup e Integridade de Dados ────────────────────
+  // ── 4. Mecanismo de Backup e Integridade de Dados ────────────────────
   it('executa rotina de backup no storage com snapshot atômico', () => {
     const backupDir = storage.backup();
     assert.ok(backupDir, 'Diretório de backup deve ser retornado');
@@ -141,12 +125,9 @@ describe('FASE 10 — Privacidade LGPD, Operação & Modelo SaaS', () => {
     assert.ok(fs.existsSync(path.join(backupDir, '.complete')));
   });
 
-  // ── 6. Proteção de Acesso Não Autenticado ───────────────────────────
-  it('bloqueia endpoints de privacidade e billing para requisições sem sessão', async () => {
+  // ── 5. Proteção de Acesso Não Autenticado ───────────────────────────
+  it('bloqueia endpoint de privacidade para requisições sem sessão', async () => {
     const ret = await call(base, '/management/retention', 'GET', null, null);
     assert.ok([401, 403].includes(ret.status));
-
-    const bill = await call(base, '/management/billing', 'GET', null, null);
-    assert.ok([401, 403].includes(bill.status));
   });
 });

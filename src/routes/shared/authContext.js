@@ -1,6 +1,5 @@
 const crypto = require('node:crypto');
 const { read, write } = require('../../config/equilibraStorage');
-const { decryptPhone } = require('../../config/identityCrypto');
 const { findActiveSession, maybeRotateSession } = require('../../services/sessionService');
 
 const MIN_RESULTS = 5;
@@ -11,7 +10,19 @@ const fail = (res, status, error) => res.status(status).json({ error });
 const email = (value) => clean(value, 254).toLowerCase();
 const validEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 const scoped = (name, accountId) => read(name).filter((item) => item.accountId === accountId);
-const publicMember = (member) => ({ ...member, phone: decryptPhone(member.phone) });
+const publicMember = (member) => ({
+  id: member.id,
+  accountId: member.accountId,
+  name: member.name,
+  email: member.email,
+  registration: member.registration,
+  role: member.role,
+  department: member.department,
+  groupIds: member.groupIds,
+  active: member.active,
+  createdAt: member.createdAt,
+  updatedAt: member.updatedAt,
+});
 
 function extractToken(req) {
   return (
@@ -98,7 +109,7 @@ function currentAccount(req, res = null) {
   return {
     ...actor,
     id: activeOrg ? activeOrg.id : rootId,
-    billingAccountId: rootId,
+    workspaceId: rootId,
     userId: actor.id,
     role: actor.role || 'owner',
     company: activeOrg ? activeOrg.name : organization.company,
@@ -112,7 +123,14 @@ function currentAccount(req, res = null) {
 function protectedRoute(req, res, next) {
   req.account = currentAccount(req, res);
   if (!req.account) return fail(res, 401, 'Entre na sua conta.');
-  const personalRoute = req.path.startsWith('/auth/') || req.path === '/account/password';
+  const routePath = `${req.baseUrl || ''}${req.path || ''}`.replace(/^\/api(?=\/|$)/, '') || '/';
+  const personalRoute = routePath.startsWith('/auth/') || routePath === '/assistant/chat' || routePath === '/management/account/password' || routePath === '/meta/account';
+  if (req.account.role === 'action_responsible' && !personalRoute) {
+    const workspaceRead = req.method === 'GET' && routePath === '/management/workspace';
+    const executionWrite = req.method === 'POST' && /^\/management\/actions\/[^/]+\/(?:start|implementation)$/.test(routePath);
+    const supportWrite = req.method === 'POST' && /^\/management\/actions\/[^/]+\/evidence$/.test(routePath);
+    if (!workspaceRead && !executionWrite && !supportWrite) return fail(res, 403, 'Seu acesso permite consultar e atualizar apenas medidas atribuídas a você.');
+  }
   if (
     req.account.role === 'viewer' &&
     !['GET', 'HEAD'].includes(req.method) &&
@@ -128,11 +146,6 @@ function protectedRoute(req, res, next) {
     return fail(res, 403, 'Somente o administrador gerencia pessoas e grupos.');
   }
   ensureGeneralGroup(req.account.id);
-  try {
-    require('../../services/entitlementService').check(req);
-  } catch (error) {
-    return fail(res, error.status || 400, error.message);
-  }
   next();
 }
 
@@ -143,6 +156,7 @@ const publicAccount = (account) => ({
   company: account.company,
   email: account.email,
   role: account.role || 'owner',
+  jobTitle: account.jobTitle || '',
   avatarUrl: account.avatarUrl || null,
   onboardingContext: account.onboardingContext || null,
   onboardingComplete: Boolean(account.onboardingComplete || account.onboardingContext?.completedAt),

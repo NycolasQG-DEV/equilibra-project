@@ -76,12 +76,22 @@ function migrateCollection(data) {
     return resp;
   });
 
+  const members = (data.members || []).map(member => {
+    const nextMember = { ...member };
+    if (Object.prototype.hasOwnProperty.call(nextMember, 'phone')) {
+      delete nextMember.phone;
+      changed = true;
+    }
+    return nextMember;
+  });
+
   return {
     changed,
     data: {
       surveys,
       invitations,
-      responses
+      responses,
+      members,
     }
   };
 }
@@ -90,7 +100,8 @@ function runDataMigration(storage) {
   const current = {
     surveys: storage.read('surveys'),
     invitations: storage.read('invitations'),
-    responses: storage.read('responses')
+    responses: storage.read('responses'),
+    members: storage.read('members')
   };
 
   const result = migrateCollection(current);
@@ -98,7 +109,8 @@ function runDataMigration(storage) {
     storage.writeMany({
       surveys: result.data.surveys,
       invitations: result.data.invitations,
-      responses: result.data.responses
+      responses: result.data.responses,
+      members: result.data.members
     });
   }
 
@@ -107,7 +119,8 @@ function runDataMigration(storage) {
     counts: {
       surveys: result.data.surveys.length,
       invitations: result.data.invitations.length,
-      responses: result.data.responses.length
+      responses: result.data.responses.length,
+      members: result.data.members.length
     }
   };
 }

@@ -4,7 +4,6 @@ import { downloadFile, post } from '../core/api';
 interface PreviewRow {
   line: number;
   name: string;
-  phone: string;
   email: string;
   group: string;
   errors: string[];
@@ -131,7 +130,7 @@ export const ImportMembersModal: React.FC<ImportMembersModalProps> = ({ open, on
           <div>
             <h2 id="import-modal-title" className="dialog-title">Importar Colaboradores por Planilha</h2>
             <p className="text-xs color-text-secondary m-0 mt-0.5">
-              Envie um arquivo <strong>.xlsx</strong> ou <strong>.csv</strong> com as colunas Nome, Telefone, Email e Grupo.
+              Envie um arquivo <strong>.xlsx</strong> ou <strong>.csv</strong> com as colunas Nome, Email e Grupo.
             </p>
           </div>
           <button
@@ -149,7 +148,7 @@ export const ImportMembersModal: React.FC<ImportMembersModalProps> = ({ open, on
           <div className="p-3.5 rounded-lg bg-surface-subtle border border-border flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs color-text-secondary">
               <strong className="color-text-primary block mb-0.5">1. Use o modelo padrão</strong>
-              <span>Colunas esperadas: <code>Nome</code>, <code>Telefone</code>, <code>Email</code>, <code>Grupo</code> (até 1.000 linhas / 1 MB).</span>
+              <span>Colunas esperadas: <code>Nome</code>, <code>Email</code>, <code>Grupo</code> (até 1.000 linhas / 1 MB).</span>
             </div>
             <button
               type="button"
@@ -246,7 +245,6 @@ export const ImportMembersModal: React.FC<ImportMembersModalProps> = ({ open, on
                         <th className="p-2.5 font-semibold color-text-secondary">Linha</th>
                         <th className="p-2.5 font-semibold color-text-secondary">Nome</th>
                         <th className="p-2.5 font-semibold color-text-secondary">E-mail</th>
-                        <th className="p-2.5 font-semibold color-text-secondary">Telefone</th>
                         <th className="p-2.5 font-semibold color-text-secondary">Grupo</th>
                         <th className="p-2.5 font-semibold color-text-secondary">Status</th>
                       </tr>
@@ -259,7 +257,6 @@ export const ImportMembersModal: React.FC<ImportMembersModalProps> = ({ open, on
                             <td className="p-2.5 color-text-muted num">{row.line}</td>
                             <td className="p-2.5 font-medium color-text-primary">{row.name || '—'}</td>
                             <td className="p-2.5 color-text-secondary">{row.email || '—'}</td>
-                            <td className="p-2.5 color-text-secondary">{row.phone || '—'}</td>
                             <td className="p-2.5">
                               <span className="badge badge-neutral">{row.group || 'Geral'}</span>
                             </td>

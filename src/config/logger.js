@@ -21,6 +21,12 @@ function emit(level, msg, meta = {}) {
   else console.log(line);
 }
 
+function sanitizeLoggedPath(value = '') {
+  return String(value)
+    .replace(/\/(?:api\/)?(?:respond|responder)\/[^/?#]+/gi, (match) => `${match.slice(0, match.lastIndexOf('/') + 1)}[redacted]`)
+    .replace(/([?&]token=)[^&#]*/gi, '$1[redacted]');
+}
+
 function requestLogger(req, res, next) {
   const requestId = req.get('x-request-id') || crypto.randomUUID();
   req.requestId = requestId;
@@ -33,7 +39,7 @@ function requestLogger(req, res, next) {
     emit(level, 'http_request', {
       requestId,
       method: req.method,
-      path: req.originalUrl || req.url,
+      path: sanitizeLoggedPath(req.originalUrl || req.url),
       status: res.statusCode,
       durationMs: Number(durationMs.toFixed(2)),
       accountId: req.account?.id || undefined,
@@ -48,4 +54,5 @@ module.exports = {
   warn: (msg, meta) => emit('warn', msg, meta),
   error: (msg, meta) => emit('error', msg, meta),
   requestLogger,
+  sanitizeLoggedPath,
 };

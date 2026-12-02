@@ -26,7 +26,7 @@ router.post('/onboarding', protectedRoute, (req, res) => {
   if (req.account.role !== 'owner' || req.account.organization) {
     return fail(res, 403, 'Somente o proprietário da empresa principal pode concluir este cadastro.');
   }
-  const rootId = req.account.billingAccountId || req.account.id;
+  const rootId = req.account.workspaceId || req.account.id;
   const accounts = read('accounts');
   const account = accounts.find((item) => item.id === rootId && !item.disabled);
   if (!account) return fail(res, 404, 'Conta da empresa não encontrada.');
@@ -71,7 +71,7 @@ router.post('/onboarding', protectedRoute, (req, res) => {
 });
 
 router.get('/organizations', protectedRoute, (req, res) => {
-  const rootId = req.account.billingAccountId || req.account.id;
+  const rootId = req.account.workspaceId || req.account.id;
   const orgs = read('organizations');
   let owned = orgs.filter((o) => o.ownerAccountId === rootId && !o.disabled);
   if (!owned.length) {
@@ -96,12 +96,12 @@ router.get('/organizations', protectedRoute, (req, res) => {
 
 router.post('/organizations', protectedRoute, (req, res) => {
   if (req.account.role !== 'owner') {
-    return fail(res, 403, 'Somente o proprietário da assinatura pode cadastrar empresas.');
+    return fail(res, 403, 'Somente o proprietário da conta principal pode cadastrar empresas.');
   }
   if (req.account.organization) {
     return fail(res, 403, 'Retorne à empresa principal para cadastrar uma nova empresa.');
   }
-  const rootId = req.account.billingAccountId || req.account.id;
+  const rootId = req.account.workspaceId || req.account.id;
   const name = clean(req.body.name, 140);
   const cnpj = normalizeCnpj(clean(req.body.cnpj, 20));
   const cnae = clean(req.body.cnae, 20);
@@ -147,7 +147,7 @@ router.put('/organizations/:id', protectedRoute, (req, res) => {
   if (req.account.role !== 'owner') {
     return fail(res, 403, 'Somente o proprietário pode editar dados da empresa.');
   }
-  const rootId = req.account.billingAccountId || req.account.id;
+  const rootId = req.account.workspaceId || req.account.id;
   const orgs = read('organizations');
   const org = orgs.find(
     (o) => o.id === req.params.id && o.ownerAccountId === rootId && !o.disabled

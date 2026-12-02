@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { post } from '../core/api';
+import React, { useEffect, useState } from 'react';
+import { get, post } from '../core/api';
 import { LegalModal } from '../components/LegalModal';
+import { BrandMark } from '../components/BrandMark';
 import type { Account } from '../../../types';
 
 interface AuthViewProps {
@@ -22,10 +23,20 @@ export const AuthView: React.FC<AuthViewProps> = ({ initialMode = 'login', onBac
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [loginAccounts, setLoginAccounts] = useState<Array<{ id: string; company: string }>>([]);
   const [selectedLoginAccount, setSelectedLoginAccount] = useState('');
+  const invitationToken = new URLSearchParams(window.location.search).get('invite') || '';
+  const [invitationInfo, setInvitationInfo] = useState<{ email: string; company: string; role: string } | null>(null);
   const [legalModal, setLegalModal] = useState<{ open: boolean; tab: 'terms' | 'privacy' }>({
     open: false,
     tab: 'terms',
   });
+
+  useEffect(() => {
+    if (!invitationToken) return;
+    setMode('register');
+    get<{ email: string; company: string; role: string }>(`/auth/invite-info?token=${encodeURIComponent(invitationToken)}`)
+      .then((info) => { setInvitationInfo(info); setEmail(info.email); setCompany(info.company); })
+      .catch((err: any) => setError(err?.message || 'Convite inválido ou expirado.'));
+  }, [invitationToken]);
 
   const switchMode = (nextMode: 'login' | 'register') => {
     setMode(nextMode);
@@ -71,7 +82,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ initialMode = 'login', onBac
       const payload =
         mode === 'login'
           ? { email, password, ...(selectedLoginAccount ? { accountId: selectedLoginAccount } : {}) }
-          : { email, password, name, company, acceptedTerms: true };
+          : { email, password, name, company, acceptedTerms: true, ...(invitationToken ? { invitationToken } : {}) };
 
       const account = await post<Account & { token?: string }>(endpoint, payload);
       setLoginAccounts([]);
@@ -95,9 +106,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ initialMode = 'login', onBac
       <div className="w-full max-w-md space-y-6 px-4">
         {/* Logo e Branding */}
         <div className="text-center">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-primary text-white text-xl mb-3 shadow-sm">
-            <i className="fa-solid fa-scale-balanced" aria-hidden="true" />
-          </div>
+          <BrandMark size={64} className="mx-auto mb-3" />
           <h1 className="text-2xl font-bold color-text-primary tracking-tight m-0">Equilibra</h1>
           <p className="text-xs color-text-secondary mt-1">
             Gestão de Riscos Psicossociais e Conformidade NR-1
@@ -106,6 +115,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ initialMode = 'login', onBac
 
         {/* Card de Auth */}
         <div className="auth-card-elevated space-y-5">
+          {invitationToken && <div className="notice-box notice-box--info"><i className="fa-solid fa-envelope notice-icon" aria-hidden="true" /><span>{invitationInfo ? `Convite para ${invitationInfo.company} · ${invitationInfo.role === 'action_responsible' ? 'Responsável por medidas' : invitationInfo.role}` : 'Validando convite da equipe…'}</span></div>}
           {/* Tabs de Modo */}
           <div className="auth-tabs">
             <button

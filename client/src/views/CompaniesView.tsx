@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { get, post, put } from '../core/api';
+import { BrandMark } from '../components/BrandMark';
 import { GuidedEmptyState } from '../components/GuidedEmptyState';
 
 interface Company {
@@ -181,13 +182,7 @@ export const CompaniesView: React.FC<CompaniesViewProps> = ({
       <header style={{ borderBottom: '1px solid var(--color-border)', background: 'var(--color-surface)' }}>
         <div style={{ maxWidth: 960, margin: '0 auto', padding: '0 24px', height: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{
-              width: 34, height: 34, borderRadius: 8,
-              background: 'var(--color-primary)', color: '#fff',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14,
-            }}>
-              <i className="fa-solid fa-scale-balanced" aria-hidden="true" />
-            </div>
+            <BrandMark size={34} />
             <span style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 17, color: 'var(--color-text-primary)', letterSpacing: '-0.02em' }}>
               Equilibra
             </span>

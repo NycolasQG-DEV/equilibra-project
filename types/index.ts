@@ -10,8 +10,6 @@ export interface Account {
   name: string;
   role: Role;
   companyName: string;
-  phone?: string;
-  planId?: string;
   createdAt: string;
 }
 
@@ -26,7 +24,6 @@ export interface Member {
   id: string;
   name: string;
   email: string;
-  phone?: string;
   role?: string;
   department?: string;
   groupIds?: string[];
@@ -56,12 +53,14 @@ export interface Survey {
   title: string;
   cycle: string;
   model: string;
-  collectionChannel: 'web' | 'whatsapp';
+  collectionChannel: 'web';
   status: SurveyStatus;
   groupIds: string[];
   startsAt: string | null;
   endsAt: string;
   createdAt: string;
+  invitedCount?: number;
+  groupSize?: number;
   totalMembersCount?: number;
   responseCount?: number;
 }
@@ -71,7 +70,7 @@ export interface SurveyResponse {
   surveyId: string;
   token?: string;
   answers: Record<string, number>;
-  channel?: 'web' | 'whatsapp';
+  channel?: 'web';
   submittedAt: string;
 }
 
@@ -216,12 +215,4 @@ export interface EvidenceRecord {
   registeredBy: string;
   confidentialityNote?: string;
   createdAt: string;
-}
-
-export interface WhatsAppConnectionStatus {
-  connected: boolean;
-  phone?: string;
-  qrDataUrl?: string;
-  pairingCode?: string;
-  state?: string;
 }

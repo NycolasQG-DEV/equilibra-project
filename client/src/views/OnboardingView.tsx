@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { post } from '../core/api';
+import { BrandMark } from '../components/BrandMark';
 
 const STEPS = [
   { title: 'Identificação', description: 'Como identificamos esta empresa?', icon: 'fa-building' },
@@ -79,7 +80,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({ onComplete, onSk
     <main className="min-h-screen bg-surface-subtle flex items-center justify-center px-4 py-8">
       <section className="w-full max-w-2xl space-y-6" aria-labelledby="onboarding-title">
         <header className="text-center">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-primary text-white text-xl mb-3"><i className="fa-solid fa-scale-balanced" aria-hidden="true" /></div>
+          <BrandMark size={56} alt="Equilibra" className="mx-auto mb-3" />
           <h1 id="onboarding-title" className="text-2xl font-bold color-text-primary tracking-tight m-0">Conheça sua empresa</h1>
           <p className="text-sm color-text-secondary mt-2">Estas informações dão contexto às pesquisas e ajudam a interpretar os resultados.</p>
         </header>

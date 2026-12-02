@@ -1,6 +1,7 @@
 const express = require('express');
 const { read, write, writeMany } = require('../config/equilibraStorage');
 const { derive: passwordHash, verify: validPassword } = require('../services/passwordService');
+const { createRateLimiter } = require('../config/rateLimiter');
 const {
   checkLoginAllowed,
   recordLoginFailure,
@@ -23,6 +24,12 @@ const {
 } = require('./shared/authContext');
 
 const router = express.Router();
+const registrationRateLimiter = createRateLimiter({
+  maxRequests: 8,
+  windowMs: 15 * 60 * 1000,
+  keyFn: (req) => `register:${req.ip || 'unknown'}:${email(req.body?.email) || 'invalid'}`,
+  message: 'Muitas tentativas de cadastro para este e-mail. Aguarde alguns minutos e tente novamente.',
+});
 
 router.get('/auth/invite-info', (req, res) => {
   const token = req.query.token;
@@ -48,7 +55,7 @@ router.get('/auth/invite-info', (req, res) => {
   });
 });
 
-router.post('/auth/register', (req, res) => {
+router.post('/auth/register', registrationRateLimiter, (req, res) => {
   const name = clean(req.body.name);
   let company = clean(req.body.company);
   const address = email(req.body.email);
@@ -82,11 +89,6 @@ router.post('/auth/register', (req, res) => {
         item.expiresAt > Date.now()
     );
     if (!invitation) return fail(res, 400, 'Convite inválido ou expirado.');
-    try {
-      require('../services/entitlementService').checkUserLimit(workspace.id);
-    } catch (error) {
-      return fail(res, error.status || 400, error.message);
-    }
     if (!company && workspace) {
       const org = accounts.find((a) => a.id === workspace.id);
       company = org?.company || 'Equilibra';
@@ -120,6 +122,7 @@ router.post('/auth/register', (req, res) => {
     email: address,
     passwordHash: passwordHash(password),
     role: invitation?.role || 'owner',
+    ...(invitation ? { jobTitle: invitation.jobTitle || '' } : {}),
     ...(workspace ? { organizationId: workspace.id } : {}),
     acceptedTermsAt: req.body.acceptedTerms ? new Date().toISOString() : null,
     createdAt: new Date().toISOString(),
@@ -191,7 +194,7 @@ router.put('/auth/me', protectedRoute, (req, res) => {
   const address = req.body.email ? email(req.body.email) : req.account.email;
   if (!name || !validEmail(address)) return fail(res, 400, 'Informe seu nome e um e-mail válido.');
   const accounts = read('accounts');
-  const tenantId = req.account.billingAccountId || req.account.id;
+  const tenantId = req.account.workspaceId || req.account.id;
   if (accounts.some((item) => item.id !== req.account.userId && email(item.email) === address && (item.organizationId || item.id) === tenantId)) {
     return fail(res, 409, 'E-mail já cadastrado nesta empresa.');
   }

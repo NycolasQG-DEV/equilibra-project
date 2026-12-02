@@ -66,7 +66,7 @@ function surveySummary(survey, accountId) {
       id: g.id,
       name: g.name,
       color: g.color,
-      memberCount: g.memberIds.length,
+      memberCount: (g.memberIds || []).length,
     })),
     groupNames: surveyGroups.map((g) => g.name),
     groupName,
@@ -113,9 +113,13 @@ function ensureReports(accountId) {
     }
   }
   if (changed) write('reports', reports);
-  return reports
+  const published = reports
     .filter((item) => item.accountId === accountId)
     .sort((a, b) => b.closedAt.localeCompare(a.closedAt));
+  const followup = require('../../services/actionAutomationService');
+  followup.recordMeasurementAttempts(accountId, published);
+  followup.processPublishedReports(accountId, published);
+  return published;
 }
 
 function closeExpired(accountId, req = null) {

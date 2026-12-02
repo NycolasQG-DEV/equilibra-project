@@ -413,11 +413,6 @@ class DataGenerator:
         self._used_emails.add(addr)
         return addr
 
-    def phone(self) -> str:
-        ddd = self.rng.choice(["11", "21", "31", "41", "51", "61", "19", "27"])
-        num = f"9{''.join(str(self.rng.randint(0, 9)) for _ in range(8))}"
-        return f"({ddd}) {num[:5]}-{num[5:]}"
-
     def password(self) -> str:
         chars = string.ascii_letters + string.digits + "!@#$"
         return "".join(self.rng.choice(chars) for _ in range(14))
@@ -635,12 +630,10 @@ class EquilibraMassSimulator:
         for i in range(self.num_employees):
             name = self.gen.person_name()
             email = self.gen.email(name)
-            phone = self.gen.phone()
 
             res = self.client.post("/members", {
                 "name": name,
                 "email": email,
-                "phone": phone,
             })
 
             if res and res.get("id"):

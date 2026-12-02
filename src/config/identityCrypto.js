@@ -48,21 +48,21 @@ function key() {
   }
 }
 
-function encryptPhone(phone) {
-  if (!phone) return '';
+function encryptToken(value) {
+  if (!value) return '';
   try {
     const iv = crypto.randomBytes(12);
     const cipher = crypto.createCipheriv('aes-256-gcm', key(), iv);
-    const encrypted = Buffer.concat([cipher.update(phone, 'utf8'), cipher.final()]);
+    const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
     return `enc:${iv.toString('base64')}:${cipher.getAuthTag().toString('base64')}:${encrypted.toString('base64')}`;
   } catch (err) {
-    console.error('[Crypto] Falha ao criptografar telefone:', err.message);
+    console.error('[Crypto] Falha ao criptografar token:', err.message);
     // NUNCA retornar texto puro — falha fechada (fail-closed)
     throw new Error('[Crypto] Não foi possível criptografar o dado de identidade. Verifique a configuração de EQUILIBRA_DATA_KEY.');
   }
 }
 
-function decryptPhone(value) {
+function decryptToken(value) {
   if (!value || typeof value !== 'string' || !value.startsWith('enc:')) return value || '';
   try {
     const [, iv, tag, encrypted] = value.split(':');
@@ -71,9 +71,9 @@ function decryptPhone(value) {
     decipher.setAuthTag(Buffer.from(tag, 'base64'));
     return Buffer.concat([decipher.update(Buffer.from(encrypted, 'base64')), decipher.final()]).toString('utf8');
   } catch (err) {
-    console.error('[Crypto] Falha ao descriptografar telefone:', err.message);
+    console.error('[Crypto] Falha ao descriptografar token:', err.message);
     return '';
   }
 }
 
-module.exports = { encryptPhone, decryptPhone };
+module.exports = { encryptToken, decryptToken };

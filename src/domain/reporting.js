@@ -726,6 +726,8 @@ function buildCycleReport({
       name: instrument.name,
       version: instrument.version,
       validated: Boolean(instrument.validated),
+      interpretationMode: instrument.interpretationMode || 'operational-reference',
+      scoring: instrument.scoring || null,
       validationStatus: instrument.validationStatus || (instrument.validated ? 'validado' : 'não validado'),
     },
     audienceFingerprint: survey.audienceFingerprint || null,

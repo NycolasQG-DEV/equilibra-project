@@ -31,7 +31,7 @@ function validateAssessment(input, report) {
     throw new DomainError("Fator não pertence ao resultado.");
   const status = oneOf(
     input.status || "investigating",
-    ["investigating", "evaluated", "dismissed"],
+    ["investigating", "evaluated", "controlled", "dismissed"],
     "Estado",
   );
   const context = text(input.context),
@@ -40,16 +40,20 @@ function validateAssessment(input, report) {
     throw new DomainError(
       "Registre contexto e decisão para concluir a avaliação.",
     );
-  const severity = input.severity != null ? Math.min(5, Math.max(1, Number(input.severity))) : null;
-  const probability = input.probability != null ? Math.min(5, Math.max(1, Number(input.probability))) : null;
+  const severity = input.severity != null ? Number(input.severity) : null;
+  const probability = input.probability != null ? Number(input.probability) : null;
+  if (severity != null && (!Number.isInteger(severity) || severity < 1 || severity > 5))
+    throw new DomainError("Severidade deve ser um valor inteiro entre 1 e 5.");
+  if (probability != null && (!Number.isInteger(probability) || probability < 1 || probability > 5))
+    throw new DomainError("Probabilidade deve ser um valor inteiro entre 1 e 5.");
   const computedScore = severity && probability ? severity * probability : null;
-  const riskScore = input.riskScore != null ? Number(input.riskScore) : computedScore;
+  const riskScore = computedScore;
   const computedLevel = riskScore == null
     ? null
     : riskScore <= 4
       ? 'baixo'
       : riskScore <= 9
-        ? 'moderado'
+        ? 'medio'
         : riskScore <= 15
           ? 'alto'
           : 'critico';
@@ -70,11 +74,12 @@ function validateAssessment(input, report) {
     severity,
     probability,
     riskScore,
-    riskLevel: text(input.riskLevel, 50) || computedLevel,
+    riskLevel: computedLevel,
     // Campos de caracterização do perigo
     groupExposed: text(input.groupExposed, 300) || null,
     hazard: text(input.hazard, 300) || null,
     consequence: text(input.consequence, 300) || null,
+    recommendedAction: text(input.recommendedAction, 1000) || null,
   };
 }
 const ACTION_STATES = [
@@ -119,15 +124,29 @@ function validateAction(input, assessment, previous) {
     );
   }
   const review = text(input.review);
-  if (
-    ["implemented", "effective", "ineffective"].includes(status) &&
-    !previous?.evidence?.length
-  )
-    throw new DomainError(
-      "Adicione evidência antes de registrar a implementação.",
-    );
-  if (["effective", "ineffective"].includes(status) && !review)
-    throw new DomainError("Registre a verificação de eficácia.");
+  let implementationRecord = input.implementationRecord || previous?.implementationRecord || null;
+  const legacyExecutionRecord = previous?.evidence?.some((item) => text(item.description));
+  if (!implementationRecord && status === "implemented" && legacyExecutionRecord) {
+    const legacy = previous.evidence.find((item) => text(item.description));
+    implementationRecord = {
+      description: legacy.description,
+      completedAt: (legacy.createdAt || previous.updatedAt || previous.createdAt || new Date().toISOString()).slice(0, 10),
+      actor: legacy.actor || null,
+    };
+  }
+  if (status === "implemented" && !legacyExecutionRecord) {
+    const description = text(implementationRecord?.description, 1000);
+    const completedAt = implementationRecord?.completedAt;
+    let validCompletedAt = false;
+    try {
+      dateOnly(completedAt, "a data da execução");
+      validCompletedAt = completedAt <= require("./dates").today();
+    } catch { /* handled by the validation message below */ }
+    if (!description || !validCompletedAt)
+      throw new DomainError("Registre a execução (data e descrição ou evidência) antes de concluir a implantação.");
+  }
+  if (["effective", "ineffective"].includes(status) && !review && !previous?.reviewOutcome)
+    throw new DomainError("Registre o resultado da revisão ou vincule a comparação automática.");
   if (
     ["effective", "ineffective"].includes(status) &&
     reviewDate > require("./dates").today()
@@ -140,9 +159,13 @@ function validateAction(input, assessment, previous) {
     title: required(input.title, "o título", 160),
     description: text(input.description),
     owner: required(input.owner, "o responsável", 120),
+    ownerUserId: text(input.ownerUserId, 80) || previous?.ownerUserId || null,
     dueDate,
     reviewDate,
     successCriteria: required(input.successCriteria, "o critério de eficácia"),
+    successThreshold: Number.isFinite(Number(input.successThreshold ?? previous?.successThreshold ?? 0.3))
+      ? Math.min(1, Math.max(0.1, Number(input.successThreshold ?? previous?.successThreshold ?? 0.3)))
+      : 0.3,
     priority: oneOf(
       input.priority || "medium",
       ["low", "medium", "high"],
@@ -150,6 +173,18 @@ function validateAction(input, assessment, previous) {
     ),
     status,
     review,
+    implementationRecord: implementationRecord ? {
+      description: text(implementationRecord.description, 1000),
+      completedAt: implementationRecord.completedAt,
+      actor: implementationRecord.actor || previous?.implementationRecord?.actor || null,
+      recordedAt: implementationRecord.recordedAt || previous?.implementationRecord?.recordedAt || null,
+    } : null,
+    instructions: text(input.instructions ?? previous?.instructions, 1000),
+    evaluationMode: oneOf(
+      input.evaluationMode || previous?.evaluationMode || "automatic_threshold",
+      ["automatic_threshold", "technical_review"],
+      "Modo de avaliação",
+    ),
     hierarchy: input.hierarchy || previous?.hierarchy || "organizacional",
     reviewOutcome: input.reviewOutcome || previous?.reviewOutcome || null,
   };

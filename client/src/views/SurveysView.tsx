@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { get, post } from '../core/api';
 import { GuidedEmptyState } from '../components/GuidedEmptyState';
+import { SurveyDistributionPanel } from '../components/SurveyDistributionPanel';
 import type { Survey } from '../../../types';
 
 interface SurveysViewProps {
   surveys: Survey[];
   isLoading?: boolean;
   selectedSurveyId?: string;
+  role?: string;
   onBackToList?: () => void;
   onSurveysChanged?: () => Promise<void> | void;
   onCreateNew: () => void;
@@ -27,6 +29,7 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
   surveys,
   isLoading = false,
   selectedSurveyId,
+  role,
   onBackToList,
   onSurveysChanged,
   onCreateNew,
@@ -34,6 +37,7 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
   onDeleteSurvey,
   onViewResults,
 }) => {
+  const isViewer = role === 'viewer';
   const [filter, setFilter] = useState<'all' | 'open' | 'closed' | 'draft'>('all');
   const [search, setSearch] = useState('');
   const [surveyToDelete, setSurveyToDelete] = useState<Survey | null>(null);
@@ -45,6 +49,7 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
   const [detailActionBusy, setDetailActionBusy] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailFeedback, setDetailFeedback] = useState<string | null>(null);
+  const [earlyCloseWarning, setEarlyCloseWarning] = useState<{ message: string; effect: string } | null>(null);
   const [participation, setParticipation] = useState<{
     invited?: number;
     answered?: number;
@@ -59,16 +64,18 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
   useEffect(() => {
     setDetailError(null);
     setDetailFeedback(null);
+    setEarlyCloseWarning(null);
     setParticipation(null);
     if (!selectedSurvey || selectedSurvey.status !== 'open') return;
     setDetailLoading(true);
     get<any>(`/surveys/${selectedSurvey.id}/participation`)
       .then((data) => {
         if (data) {
+          const total = data.total || {};
           setParticipation({
-            invited: data.invited ?? selectedSurvey.totalMembersCount ?? 0,
-            answered: data.answered ?? selectedSurvey.responseCount ?? 0,
-            rate: data.rate ?? 0,
+            invited: total.invited ?? data.invited ?? selectedSurvey.invitedCount ?? selectedSurvey.groupSize ?? selectedSurvey.totalMembersCount ?? 0,
+            answered: total.responded ?? data.answered ?? selectedSurvey.responseCount ?? 0,
+            rate: total.rate ?? data.rate ?? 0,
             link: data.link,
           });
         }
@@ -104,26 +111,25 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
     }
   };
 
-  const handleCloseCollection = async (survey: Survey) => {
+  const handleCloseCollection = async (survey: Survey, confirmEarlyClose = false) => {
     try {
       setDetailActionBusy(true);
       setDetailError(null);
-      await post(`/surveys/${survey.id}/close`, { confirmEarlyClose: true });
-      setDetailFeedback('Coleta encerrada e diagnóstico gerado!');
+      setEarlyCloseWarning(null);
+      const result = await post<any>(`/surveys/${survey.id}/close`, { confirmEarlyClose });
+      setDetailFeedback(result?.result?.length
+        ? 'Coleta encerrada. Resultados coletivos publicados.'
+        : 'Coleta encerrada. Os resultados foram protegidos pelas regras de privacidade.');
       if (onSurveysChanged) await onSurveysChanged();
     } catch (err: any) {
-      setDetailError(err?.message || 'Não foi possível encerrar a coleta.');
+      if (err?.status === 409 && err?.data?.requiresConfirmation) {
+        setEarlyCloseWarning({ message: err.data.message, effect: err.data.effect });
+      } else {
+        setDetailError(err?.message || 'Não foi possível encerrar a coleta.');
+      }
     } finally {
       setDetailActionBusy(false);
     }
-  };
-
-  const handleCopySurveyLink = (surveyId: string) => {
-    const url = `${window.location.origin}/responder/${surveyId}`;
-    navigator.clipboard.writeText(url).then(() => {
-      setDetailFeedback('Link copiado para a área de transferência.');
-      setTimeout(() => setDetailFeedback(null), 3000);
-    });
   };
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -198,9 +204,11 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
   });
 
   if (selectedSurvey) {
-    const invited = participation?.invited ?? selectedSurvey.totalMembersCount ?? 0;
+    const invited = participation?.invited ?? selectedSurvey.invitedCount ?? selectedSurvey.groupSize ?? selectedSurvey.totalMembersCount ?? 0;
     const answered = participation?.answered ?? selectedSurvey.responseCount ?? 0;
-    const rate = invited > 0 ? Math.round((answered / invited) * 100) : 0;
+    const rate = participation?.rate !== undefined
+      ? Math.round(participation.rate * 100)
+      : invited > 0 ? Math.round((answered / invited) * 100) : 0;
 
     return (
       <div className="p-6 max-w-4xl mx-auto space-y-6">
@@ -240,6 +248,26 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
             <span>{detailFeedback}</span>
           </div>
         )}
+        {earlyCloseWarning && (
+          <div className="alert alert-warning p-4 space-y-2" role="alert" aria-labelledby="early-close-title">
+            <strong id="early-close-title" className="block">A meta de participação ainda não foi atingida.</strong>
+            <p className="text-xs m-0">{earlyCloseWarning.message}</p>
+            <p className="text-xs m-0">{earlyCloseWarning.effect}</p>
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEarlyCloseWarning(null)}>
+                Continuar coleta
+              </button>
+              <button
+                type="button"
+                className="btn btn-warning btn-sm"
+                disabled={detailActionBusy}
+                onClick={() => handleCloseCollection(selectedSurvey, true)}
+              >
+                Encerrar mesmo assim
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="card p-6 bg-surface border border-border space-y-5" data-tour="survey-actions-area">
           {selectedSurvey.status === 'draft' && (
@@ -250,66 +278,48 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
                   Ao abrir a coleta, os convites individuais anônimos serão gerados para os {invited} colaboradores vinculados aos setores selecionados.
                 </p>
               </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  disabled={detailActionBusy}
-                  onClick={() => handleOpenCollection(selectedSurvey)}
-                >
-                  <i className="fa-solid fa-play mr-1.5" aria-hidden="true" />
-                  {detailActionBusy ? 'Abrindo coleta...' : 'Abrir Coleta & Gerar Convites'}
-                </button>
-              </div>
+              {!isViewer && (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={detailActionBusy}
+                    onClick={() => handleOpenCollection(selectedSurvey)}
+                  >
+                    <i className="fa-solid fa-play mr-1.5" aria-hidden="true" />
+                    {detailActionBusy ? 'Abrindo coleta...' : 'Abrir Coleta & Gerar Convites'}
+                  </button>
+                </div>
+              )}
             </>
           )}
 
           {selectedSurvey.status === 'open' && (
-            <>
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold color-text-primary">Adesão da coleta</span>
-                  <span className="color-text-secondary">
-                    {detailLoading ? 'Carregando...' : `${answered} de ${invited} respostas (${rate}%)`}
-                  </span>
-                </div>
-                <div className="app-progress-track" role="progressbar" aria-label="Adesão da coleta" aria-valuemin={0} aria-valuemax={100} aria-valuenow={rate}>
-                  <div className="app-progress-fill" style={{ width: `${rate}%` }} />
-                </div>
+            isViewer ? (
+              <div>
+                <h2 className="text-sm font-semibold color-text-primary m-0">Coleta em andamento</h2>
+                <p className="text-xs color-text-secondary mt-1 mb-0">
+                  Participação atual: {answered} de {invited} respostas ({rate}%). O diagnóstico será publicado após o encerramento.
+                </p>
               </div>
-
-              <div className="flex flex-wrap gap-2 pt-2 border-t border-border">
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => handleCopySurveyLink(selectedSurvey.id)}
-                >
-                  <i className="fa-solid fa-link mr-1.5" aria-hidden="true" /> Copiar Link da Pesquisa
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled={detailActionBusy}
-                  onClick={() => handleDispatchEmail(selectedSurvey)}
-                >
-                  <i className="fa-solid fa-envelope mr-1.5" aria-hidden="true" /> Disparar por E-mail
-                </button>
-                <a
-                  href={`/api/surveys/${selectedSurvey.id}/invitation-links/export`}
-                  className="btn btn-secondary btn-sm no-underline"
-                >
-                  <i className="fa-solid fa-file-csv mr-1.5" aria-hidden="true" /> Exportar Links (CSV)
-                </a>
-                <button
-                  type="button"
-                  className="btn btn-warning btn-sm"
-                  disabled={detailActionBusy}
-                  onClick={() => handleCloseCollection(selectedSurvey)}
-                >
-                  <i className="fa-solid fa-flag-checkered mr-1.5" aria-hidden="true" /> Encerrar &amp; Gerar Diagnóstico
-                </button>
-              </div>
-            </>
+            ) : (
+              <SurveyDistributionPanel
+                survey={selectedSurvey}
+                invited={invited}
+                answered={answered}
+                rate={rate}
+                detailLoading={detailLoading}
+                detailActionBusy={detailActionBusy}
+                onDispatchEmail={() => handleDispatchEmail(selectedSurvey)}
+                onCloseCollection={() => handleCloseCollection(selectedSurvey)}
+                onFeedback={(msg) => {
+                  setDetailError(null);
+                  setDetailFeedback(msg);
+                  setTimeout(() => setDetailFeedback((prev) => (prev === msg ? null : prev)), 3000);
+                }}
+                onError={(msg) => setDetailError(msg)}
+              />
+            )
           )}
 
           {selectedSurvey.status === 'closed' && (
@@ -344,10 +354,12 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
             Crie coletas e acompanhe as respostas da equipe.
           </p>
         </div>
-        <button type="button" data-tour="new-survey" className="btn btn-primary" onClick={onCreateNew}>
-          <i className="fa-solid fa-plus mr-1" aria-hidden="true" />
-          <span>Nova Pesquisa</span>
-        </button>
+        {!isViewer && (
+          <button type="button" data-tour="new-survey" className="btn btn-primary" onClick={onCreateNew}>
+            <i className="fa-solid fa-plus mr-1" aria-hidden="true" />
+            <span>Nova Pesquisa</span>
+          </button>
+        )}
       </div>
 
       {/* Barra de Filtros e Busca */}
@@ -395,11 +407,15 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
             title="Inicie seu primeiro ciclo de escuta HSE-IT"
             description="A coleta anônima é a base para mapear fatores de risco psicossocial e alimentar o PGR com segurança."
             hint="Confirme que os setores têm ao menos 5 colaboradores para liberar relatórios segmentados."
-            primaryAction={{
-              label: 'Iniciar Primeira Coleta',
-              icon: 'fa-plus',
-              onClick: onCreateNew,
-            }}
+            primaryAction={
+              isViewer
+                ? undefined
+                : {
+                    label: 'Iniciar Primeira Coleta',
+                    icon: 'fa-plus',
+                    onClick: onCreateNew,
+                  }
+            }
           />
         )
       ) : (
@@ -441,7 +457,7 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
                   <span className="survey-stat">
                     <i className="fa-solid fa-users survey-stat-icon" aria-hidden="true" />
                     <strong>{survey.responseCount || 0}</strong>
-                    <span>/ {survey.totalMembersCount || 0} respostas</span>
+                    <span>/ {survey.invitedCount ?? survey.groupSize ?? survey.totalMembersCount ?? 0} respostas</span>
                   </span>
                 </div>
               </div>
@@ -457,18 +473,20 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
                   </button>
                 ) : (
                   <button type="button" className="btn btn-primary btn-sm flex-1" onClick={() => onOpenSurvey(survey.id)}>
-                    <i className="fa-solid fa-play" aria-hidden="true" /> Iniciar Coleta
+                    <i className="fa-solid fa-play" aria-hidden="true" /> {isViewer ? 'Visualizar' : 'Iniciar Coleta'}
                   </button>
                 )}
 
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm color-danger"
-                  onClick={() => setSurveyToDelete(survey)}
-                  title="Excluir Pesquisa"
-                >
-                  <i className="fa-solid fa-trash-can" aria-hidden="true" />
-                </button>
+                {!isViewer && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm color-danger"
+                    onClick={() => setSurveyToDelete(survey)}
+                    title="Excluir Pesquisa"
+                  >
+                    <i className="fa-solid fa-trash-can" aria-hidden="true" />
+                  </button>
+                )}
               </div>
             </div>
           ))}

@@ -8,9 +8,9 @@ function createRouter(protectedRoute) {
   const router = express.Router();
   router.use(protectedRoute);
   router.use(require("./management/assessmentRoutes")());
+  router.use(require("./management/recommendationRoutes")());
   router.use(require("./management/actionRoutes")());
   router.use(require("./management/teamRoutes")());
-  router.use(require("./management/billingRoutes").createRouter());
   router.get("/retention", (req, res) => {
     ownerOnly(req);
     res.json(require("../services/retentionService").preview(req.account.id));
@@ -55,39 +55,201 @@ function createRouter(protectedRoute) {
   });
   router.get("/workspace", (req, res) => {
     const data = repo.get(req.account.id);
+    const assignedOnly = req.account.role === "action_responsible";
+    const allAccounts = storage.read("accounts");
+    const enrichAction = (row) => {
+      const linkedAccount = row.ownerUserId
+        ? allAccounts.find((acc) => acc.id === row.ownerUserId)
+        : null;
+      const ownerActive = row.ownerUserId
+        ? Boolean(linkedAccount && !linkedAccount.disabled)
+        : true;
+      return { ...row, ownerActive };
+    };
+    const visibleActions = (assignedOnly
+      ? data.actions.filter((row) => row.ownerUserId === req.account.userId)
+      : data.actions).map(enrichAction);
+    const visibleAssessmentIds = new Set(visibleActions.map((row) => row.assessmentId));
     const today = require("../domain/dates").today();
     const terminal = ["effective", "ineffective", "cancelled"];
-    const account = storage.read("accounts").find((a) => a.id === req.account.id);
+    const account = allAccounts.find((a) => a.id === req.account.id);
+    const automation = require("../services/actionAutomationService");
+    const visibleNotifications = (data.notifications || [])
+      .filter((n) => (assignedOnly ? n.userId === req.account.userId : true))
+      .slice(-40)
+      .reverse();
     res.json({
-      assessments: data.assessments,
-      actions: data.actions,
-      schedules: data.schedules,
-      audit: data.audit.slice(-100).reverse(),
+      assessments: assignedOnly ? data.assessments.filter((row) => visibleAssessmentIds.has(row.id)).map((row) => ({ id: row.id, title: row.title, factor: row.factor, groupExposed: row.groupExposed, hazard: row.hazard, consequence: row.consequence, context: row.context, status: row.status })) : data.assessments,
+      actions: visibleActions,
+      schedules: assignedOnly ? [] : data.schedules,
+      audit: assignedOnly ? [] : data.audit.slice(-100).reverse(),
+      notifications: visibleNotifications,
+      reminderSettings: assignedOnly ? null : automation.getReminderSettings(data),
+      automationSettings: assignedOnly ? null : { observationOnly: Boolean(data.automationSettings?.observationOnly) },
       onboardingContext: account?.onboardingContext || null,
       workflow: {
         actionTransitions: require("../domain/workflow").TRANSITIONS,
       },
-      entitlement: require("../services/entitlementService").entitlement(
-        req.account.id,
-      ),
       summary: {
-        investigating: data.assessments.filter(
+        investigating: (assignedOnly ? [] : data.assessments).filter(
           (row) => row.status === "investigating",
         ).length,
-        overdue: data.actions.filter(
+        overdue: visibleActions.filter(
           (row) =>
             !terminal.includes(row.status) &&
             row.status !== "implemented" &&
             row.dueDate < today,
         ).length,
-        reviewDue: data.actions.filter(
+        reviewDue: visibleActions.filter(
           (row) => row.status === "implemented" && row.reviewDate <= today,
         ).length,
-        activeActions: data.actions.filter(
+        activeActions: visibleActions.filter(
           (row) => !terminal.includes(row.status),
         ).length,
       },
     });
+  });
+  router.get("/inbox", (req, res) => {
+    require("./shared/surveyHelpers").closeExpired(req.account.id, req);
+    const data = repo.get(req.account.id);
+    const actorId = req.account.userId || req.account.id;
+    const seen = new Set((data.inboxRead || [])
+      .filter((item) => item.userId === actorId)
+      .map((item) => item.key));
+    const surveys = storage.read("surveys")
+      .filter((item) => item.accountId === req.account.id && item.status === "closed" && item.closedAt)
+      .sort((a, b) => String(b.closedAt).localeCompare(String(a.closedAt)))
+      .slice(0, 10);
+    const reports = storage.read("reports")
+      .filter((item) => item.accountId === req.account.id && item.published)
+      .sort((a, b) => String(b.closedAt || b.generatedAt).localeCompare(String(a.closedAt || a.generatedAt)))
+      .slice(0, 10);
+    const recommendationService = require("../services/recommendationService");
+    const items = [
+      ...surveys.map((survey) => ({
+        key: `survey:${survey.id}`,
+        category: "pesquisas",
+        title: "Pesquisa encerrada",
+        message: survey.title,
+        targetId: survey.id,
+        createdAt: survey.closedAt,
+      })),
+      ...reports.map((report) => ({
+        key: `report:${report.id}`,
+        category: "resultados",
+        title: "Resultado disponível",
+        message: report.title || report.cycle || "Novo resultado de pesquisa",
+        targetId: report.id,
+        createdAt: report.closedAt || report.generatedAt,
+      })),
+      ...reports.flatMap((report) => {
+        const decided = new Set((data.recommendations || [])
+          .filter((item) => item.reportId === report.id)
+          .map((item) => item.factorKey));
+        return recommendationService.recommendationsForReport(report)
+          .filter((item) => !decided.has(item.factorKey))
+          .map((item) => ({
+            key: `risk:${report.id}:${item.factorKey}`,
+            category: "riscos",
+            title: "Novo sinal para revisar",
+            message: item.factorLabel,
+            targetId: report.id,
+            createdAt: report.closedAt || report.generatedAt,
+          }));
+      }),
+    ].filter((item) => !seen.has(item.key));
+    res.json({
+      counts: {
+        pesquisas: items.filter((item) => item.category === "pesquisas").length,
+        resultados: items.filter((item) => item.category === "resultados").length,
+        riscos: items.filter((item) => item.category === "riscos").length,
+      },
+    });
+  });
+  router.post("/inbox/read", (req, res) => {
+    const category = req.body.category;
+    if (!["pesquisas", "resultados", "riscos"].includes(category))
+      throw new DomainError("Categoria de aviso inválida.");
+    const data = repo.get(req.account.id);
+    const actorId = req.account.userId || req.account.id;
+    const seen = new Set((data.inboxRead || [])
+      .filter((item) => item.userId === actorId)
+      .map((item) => item.key));
+    const surveys = storage.read("surveys").filter((item) => item.accountId === req.account.id && item.status === "closed" && item.closedAt);
+    const reports = storage.read("reports").filter((item) => item.accountId === req.account.id && item.published);
+    const recommendationService = require("../services/recommendationService");
+    const keys = category === "pesquisas"
+      ? surveys.map((item) => `survey:${item.id}`)
+      : category === "resultados"
+        ? reports.map((item) => `report:${item.id}`)
+        : reports.flatMap((report) => recommendationService.recommendationsForReport(report)
+          .map((item) => `risk:${report.id}:${item.factorKey}`));
+    const unreadKeys = keys.filter((key) => !seen.has(key));
+    if (unreadKeys.length) {
+      repo.transaction(req.account, "inbox.read", (workspace) => {
+        workspace.inboxRead ||= [];
+        for (const key of unreadKeys) {
+          if (!workspace.inboxRead.some((item) => item.userId === actorId && item.key === key)) {
+            workspace.inboxRead.push({ userId: actorId, key, readAt: new Date().toISOString() });
+          }
+        }
+        return { id: category, keys: unreadKeys };
+      });
+    }
+    res.status(204).end();
+  });
+  router.get("/reminders/settings", (req, res) => {
+    const data = repo.get(req.account.id);
+    const automation = require("../services/actionAutomationService");
+    res.json({
+      reminderSettings: automation.getReminderSettings(data),
+      automationSettings: { observationOnly: Boolean(data.automationSettings?.observationOnly) },
+    });
+  });
+  router.put("/reminders/settings", (req, res) => {
+    ownerOnly(req);
+    const enabled = req.body.enabled !== false;
+    const daysBeforeDue = Number(req.body.daysBeforeDue ?? 1);
+    const overdueIntervalDays = Number(req.body.overdueIntervalDays ?? 7);
+    if (!Number.isInteger(daysBeforeDue) || daysBeforeDue < 0 || daysBeforeDue > 14) {
+      throw new DomainError("Informe dias antes do vencimento entre 0 e 14.");
+    }
+    if (!Number.isInteger(overdueIntervalDays) || overdueIntervalDays < 1 || overdueIntervalDays > 30) {
+      throw new DomainError("Informe intervalo de lembrete de atraso entre 1 e 30 dias.");
+    }
+    const observationOnly = req.body.observationOnly === true;
+    const updated = repo.transaction(req.account, "automation.settings_updated", (data) => {
+      data.reminderSettings = { enabled, daysBeforeDue, overdueIntervalDays };
+      data.automationSettings = { observationOnly };
+      return {
+        id: data.id,
+        reminderSettings: data.reminderSettings,
+        automationSettings: data.automationSettings,
+      };
+    });
+    res.json(updated);
+  });
+  router.post("/notifications/:id/retry", async (req, res, next) => {
+    try {
+      ownerOnly(req);
+      const updated = repo.transaction(req.account, "notification.retry_requested", (data) => {
+        const job = (data.notifications || []).find((item) => item.id === req.params.id);
+        if (!job) throw new DomainError("Notificação não encontrada.", 404);
+        if (!["failed", "unknown", "queued"].includes(job.status)) {
+          throw new DomainError("Somente envios com falha ou pendentes podem ser reenviados.", 409);
+        }
+        job.status = "queued";
+        job.attempts = Math.min(job.attempts || 0, 2);
+        job.nextAttemptAt = Date.now();
+        job.lastError = null;
+        return job;
+      });
+      await require("../services/notificationService").dispatchQueuedNotifications();
+      const refreshed = (repo.get(req.account.id).notifications || []).find((item) => item.id === updated.id);
+      res.json(refreshed || updated);
+    } catch (err) {
+      next(err);
+    }
   });
   router.get("/compare", (req, res) =>
     res.json(
@@ -198,5 +360,4 @@ function createRouter(protectedRoute) {
 }
 module.exports = {
   createRouter,
-  webhook: require("./management/billingRoutes").webhook,
 };

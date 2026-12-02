@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { get, post } from '../core/api';
+import { get } from '../core/api';
 import type { Survey, Action5W2H, RiskAssessment } from '../../../types';
 
 interface TodayKPIs {
@@ -29,8 +29,9 @@ interface TodayData {
 }
 
 interface TodayViewProps {
-  user: { name: string; email: string; companyName: string } | null;
+  user: { name: string; email: string; companyName: string; role?: string } | null;
   onNavigate: (route: string) => void;
+  onOpenRisk?: (assessmentId?: string) => void;
   onOpenNewSurvey: () => void;
   onOpenNewAction: () => void;
 }
@@ -48,18 +49,21 @@ const cleanSurveyTitle = (title: string, cycle?: string) => {
 export const TodayView: React.FC<TodayViewProps> = ({
   user,
   onNavigate,
+  onOpenRisk,
   onOpenNewSurvey,
   onOpenNewAction,
 }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [todayData, setTodayData] = useState<TodayData | null>(null);
   const [surveys, setSurveys] = useState<Survey[]>([]);
-  const [actions, setActions] = useState<Action5W2H[]>([]);
+  const [actions, setActions] = useState<Array<Action5W2H & { owner?: string; ownerActive?: boolean; assessmentId?: string; hierarchy?: string; description?: string }>>([]);
+  const [assessments, setAssessments] = useState<RiskAssessment[]>([]);
   const [membersCount, setMembersCount] = useState(0);
   const [groupsCount, setGroupsCount] = useState(1);
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
-  const [adoptingTemplate, setAdoptingTemplate] = useState<string | null>(null);
+
+  const isActionResponsible = user?.role === 'action_responsible';
+  const isViewer = user?.role === 'viewer';
 
   const firstName = user?.name
     ? (/^(dr|dra|sr|sra)\.?$/i.test(user.name.trim().split(' ')[0])
@@ -81,24 +85,27 @@ export const TodayView: React.FC<TodayViewProps> = ({
         setLoading(true);
         setError(null);
 
-        const [todayRes, surveysRes, workspaceRes, membersRes, groupsRes] = await Promise.allSettled([
-          get<TodayData>('/today'),
+        if (isActionResponsible) {
+          const ws = await get<{ actions?: any[]; assessments?: RiskAssessment[] }>('/management/workspace');
+          setActions(Array.isArray(ws?.actions) ? ws.actions : []);
+          setAssessments(Array.isArray(ws?.assessments) ? ws.assessments : []);
+          return;
+        }
+
+        const [surveysRes, workspaceRes, membersRes, groupsRes] = await Promise.allSettled([
           get<Survey[]>('/surveys'),
-          get<{ actions?: Action5W2H[]; assessments?: RiskAssessment[] }>('/management/workspace'),
+          get<{ actions?: any[]; assessments?: RiskAssessment[] }>('/management/workspace'),
           get<any[]>('/members'),
           get<any[]>('/groups'),
         ]);
-
-        if (todayRes.status === 'fulfilled') {
-          setTodayData(todayRes.value);
-        }
 
         if (surveysRes.status === 'fulfilled' && Array.isArray(surveysRes.value)) {
           setSurveys(surveysRes.value.filter((s) => s.status === 'open'));
         }
 
-        if (workspaceRes.status === 'fulfilled' && workspaceRes.value?.actions) {
-          setActions(workspaceRes.value.actions);
+        if (workspaceRes.status === 'fulfilled') {
+          if (Array.isArray(workspaceRes.value?.actions)) setActions(workspaceRes.value.actions);
+          if (Array.isArray(workspaceRes.value?.assessments)) setAssessments(workspaceRes.value.assessments);
         }
 
         if (membersRes.status === 'fulfilled' && Array.isArray(membersRes.value)) {
@@ -116,7 +123,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
     }
 
     loadToday();
-  }, []);
+  }, [isActionResponsible]);
 
   const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
   const activeActions = actions.filter((a) => ['planned', 'in_progress', 'implemented'].includes(a.status));
@@ -134,47 +141,31 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
   const noResponseSurveys = surveys.filter((s) => !s.responseCount || s.responseCount === 0);
 
-  const handleCopyLink = (surveyId: string) => {
-    const url = `${window.location.origin}/responder/${surveyId}`;
+  const handleCopyLink = async (surveyId: string) => {
+    let url = `${window.location.origin}/responder/${surveyId}`;
+    try {
+      const dist = await get<{ sharedLink?: string | null }>(`/surveys/${surveyId}/distribution-links`);
+      if (dist?.sharedLink) url = dist.sharedLink;
+    } catch {
+      // Mantém link coletivo padrão se endpoint não responder
+    }
     navigator.clipboard.writeText(url).then(() => {
       setCopyFeedback(surveyId);
       setTimeout(() => setCopyFeedback(null), 3000);
     });
   };
 
-  const handleAdoptTemplate = async (template: {
-    id: string;
-    title: string;
-    what: string;
-    why: string;
-    hierarchy: 'administrativa' | 'organizacional' | 'coletiva';
-  }) => {
-    try {
-      setAdoptingTemplate(template.id);
-      setError(null);
-      await post('/management/actions', {
-        title: template.title,
-        what: template.what,
-        why: template.why,
-        where: 'Geral / Estabelecimento principal',
-        who: firstName ? `${firstName} (RH / SST)` : 'Comitê de SST / RH',
-        when: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        how: 'Alinhamento em reunião operacional com líderes e registro em ata',
-        status: 'planned',
-        controlHierarchy: template.hierarchy,
-        efficacyCriteria: 'Evolução favorável do indicador no próximo ciclo e redução de atritos operacionais',
-      });
-      const workspaceRes = await get<{ actions?: Action5W2H[] }>('/management/workspace');
-      if (workspaceRes?.actions) {
-        setActions(workspaceRes.actions);
-      }
-    } catch (err: any) {
-      setError(err?.message || 'Erro ao adotar medida preventiva.');
-    } finally {
-      setAdoptingTemplate(null);
-    }
-  };
+  const pendingAssessments = assessments.filter(
+    (a) =>
+      a.status === 'investigating' ||
+      (a.status === 'evaluated' && !actions.some((act) => act.assessmentId === a.id && !['cancelled'].includes(act.status))),
+  );
+  const prioritizedActions = [...activeActions].sort((a, b) => {
+    const aOver = a.dueDate && a.dueDate < todayStr && ['planned', 'in_progress'].includes(a.status) ? 0 : 1;
+    const bOver = b.dueDate && b.dueDate < todayStr && ['planned', 'in_progress'].includes(b.status) ? 0 : 1;
+    if (aOver !== bOver) return aOver - bOver;
+    return (a.dueDate || '9999').localeCompare(b.dueDate || '9999');
+  });
 
   if (loading) {
     return (
@@ -191,34 +182,90 @@ export const TodayView: React.FC<TodayViewProps> = ({
     );
   }
 
+  if (isActionResponsible) {
+    return (
+      <div className="p-6 max-w-5xl mx-auto space-y-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-border">
+          <div>
+            <h1 className="page-title">{timeGreeting}, {firstName}</h1>
+            <p className="page-subtitle">{dateFormatted} · Suas medidas preventivas atribuídas</p>
+          </div>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => onNavigate('acoes')}>
+            <i className="fa-solid fa-list-check mr-1.5" aria-hidden="true" /> Abrir minhas medidas
+          </button>
+        </div>
+
+        <div className="card bg-surface overflow-hidden">
+          <div className="p-4 border-b border-border flex items-center justify-between bg-surface-subtle">
+            <h2 className="text-sm font-semibold m-0">Pendências sob sua responsabilidade ({prioritizedActions.length})</h2>
+          </div>
+          <div className="p-4">
+            {prioritizedActions.length === 0 ? (
+              <p className="text-xs color-text-muted m-0">Nenhuma medida pendente atribuída a você no momento.</p>
+            ) : (
+              <div className="divide-y divide-border">
+                {prioritizedActions.map((action) => {
+                  const isOverdue = action.dueDate && action.dueDate < todayStr && ['planned', 'in_progress'].includes(action.status);
+                  const linkedRisk = assessments.find((a) => a.id === action.assessmentId);
+                  return (
+                    <div key={action.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className={`badge ${isOverdue ? 'badge-danger' : 'badge-neutral'} text-[11px]`}>
+                            {isOverdue ? 'Prazo vencido' : action.status === 'in_progress' ? 'Em execução' : action.status === 'implemented' ? 'Implantada' : 'Planejada'}
+                          </span>
+                          <strong className="text-sm">{action.title}</strong>
+                        </div>
+                        <div className="text-xs color-text-muted flex flex-wrap gap-3">
+                          {linkedRisk && <span>Risco: {linkedRisk.title}</span>}
+                          {action.dueDate && <span>Prazo: {new Date(`${action.dueDate}T12:00:00`).toLocaleDateString('pt-BR')}</span>}
+                        </div>
+                      </div>
+                      <button type="button" className="btn btn-secondary btn-xs" onClick={() => onNavigate('acoes')}>
+                        Executar / Atualizar
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
       {/* 1. Header de Boas-Vindas */}
+
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-border">
         <div>
           <h1 className="page-title">
             {timeGreeting}, {firstName}
           </h1>
           <p className="page-subtitle">
-            {dateFormatted} · Acompanhamento de escutas, indicadores e planos de ação
+            {dateFormatted} · Pesquisas, resultados e medidas que precisam de atenção
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={onOpenNewAction}
-          >
-            <i className="fa-solid fa-plus mr-1" aria-hidden="true" /> Nova Ação
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={onOpenNewSurvey}
-          >
-            <i className="fa-solid fa-clipboard-list mr-1" aria-hidden="true" /> Nova Pesquisa
-          </button>
-        </div>
+        {user?.role !== 'viewer' && (
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={onOpenNewAction}
+            >
+              <i className="fa-solid fa-shield-halved mr-1" aria-hidden="true" /> Ver riscos
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={onOpenNewSurvey}
+            >
+              <i className="fa-solid fa-clipboard-list mr-1" aria-hidden="true" /> Criar pesquisa
+            </button>
+          </div>
+        )}
       </div>
 
       {error && (
@@ -248,9 +295,9 @@ export const TodayView: React.FC<TodayViewProps> = ({
         <div className="p-3 rounded-lg flex items-center gap-3 bg-surface border border-primary-light">
           <i className="fa-solid fa-paper-plane text-primary text-lg" aria-hidden="true" />
           <div className="text-sm">
-            <strong className="font-semibold text-primary">Coletas ativas em campo: </strong>
+            <strong className="font-semibold text-primary">Pesquisas ativas: </strong>
             <span>
-              {noResponseSurveys.length} {noResponseSurveys.length === 1 ? 'pesquisa ainda não recebeu respostas' : 'pesquisas ainda não receberam respostas'}. Dispare os convites para compor a base amostral.
+              {noResponseSurveys.length} {noResponseSurveys.length === 1 ? 'ainda não recebeu respostas' : 'ainda não receberam respostas'}. Envie o link para a equipe participar.
             </span>
           </div>
         </div>
@@ -258,26 +305,26 @@ export const TodayView: React.FC<TodayViewProps> = ({
         <div className="p-3 rounded-lg flex items-center gap-3 bg-surface border border-success">
           <i className="fa-solid fa-circle-check text-success text-lg" aria-hidden="true" />
           <div className="text-sm">
-            <strong className="font-semibold text-success">Monitoramento ativo: </strong>
-            <span>As coletas ativas estão recebendo respostas e o plano de ação segue o cronograma estabelecido.</span>
+            <strong className="font-semibold text-success">Pesquisas recebendo respostas: </strong>
+            <span>Acompanhe a participação de cada equipe na lista de pesquisas.</span>
           </div>
         </div>
       ) : (
         <div className="p-3 rounded-lg flex items-center gap-3 bg-surface border border-border">
           <i className="fa-solid fa-circle-info text-primary text-lg" aria-hidden="true" />
           <div className="text-sm">
-            <strong className="font-semibold text-primary">Pronto para iniciar: </strong>
-            <span>Nenhum ciclo de escuta aberto no momento. Crie uma pesquisa para avaliar os fatores psicossociais da equipe.</span>
+            <strong className="font-semibold text-primary">Nenhuma pesquisa aberta: </strong>
+            <span>Crie uma pesquisa para ouvir a equipe. Depois, a plataforma organiza resultados e recomendações.</span>
           </div>
         </div>
       )}
 
       {/* 3. Três Cards de Pulso Operacional */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Card 1: Coletas em Campo */}
+        {/* Card 1: Pesquisas Abertas */}
         <div className="card p-5 bg-surface flex flex-col justify-between">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider color-text-muted">Coletas em Campo</span>
+            <span className="text-xs font-semibold uppercase tracking-wider color-text-muted">Pesquisas abertas</span>
             <span className="badge badge-primary">{surveys.length} ativas</span>
           </div>
           <div>
@@ -287,21 +334,21 @@ export const TodayView: React.FC<TodayViewProps> = ({
             </p>
           </div>
           <div className="mt-4 pt-3 border-t border-border flex justify-between items-center text-xs">
-            <span className="color-text-muted">Quórum de privacidade:</span>
-            <strong className="font-semibold">mín. 5 respostas / setor</strong>
+              <span className="color-text-muted">Privacidade dos resultados:</span>
+              <strong className="font-semibold">mín. 5 respostas por grupo</strong>
           </div>
         </div>
 
         {/* Card 2: Colaboradores Mapeados */}
         <div className="card p-5 bg-surface flex flex-col justify-between">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider color-text-muted">Colaboradores Mapeados</span>
+            <span className="text-xs font-semibold uppercase tracking-wider color-text-muted">Pessoas cadastradas</span>
             <i className="fa-solid fa-users text-primary-light" aria-hidden="true" />
           </div>
           <div>
             <div className="text-3xl font-bold color-text-primary mb-1">{membersCount}</div>
             <p className="text-xs color-text-secondary">
-              Distribuídos em {groupsCount} {groupsCount === 1 ? 'setor ativo' : 'setores ativos'} na organização
+              Em {groupsCount} {groupsCount === 1 ? 'grupo' : 'grupos'}
             </p>
           </div>
           <div className="mt-4 pt-3 border-t border-border flex justify-between items-center text-xs">
@@ -310,16 +357,16 @@ export const TodayView: React.FC<TodayViewProps> = ({
               className="text-primary hover:underline font-medium"
               onClick={() => onNavigate('organizacao')}
             >
-              Gerenciar equipe & setores →
+              Ver equipe →
             </button>
           </div>
         </div>
 
-        {/* Card 3: Planos de Ação */}
+        {/* Card 3: Medidas Preventivas */}
         <div className="card p-5 bg-surface flex flex-col justify-between">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-1.5">
-              <span className="text-xs font-semibold uppercase tracking-wider color-text-muted">Planos de Ação</span>
+              <span className="text-xs font-semibold uppercase tracking-wider color-text-muted">Medidas preventivas</span>
               <span className="info-hint-icon" title="Alinhado às diretrizes de medidas preventivas (NR-1)">
                 <i className="fa-solid fa-circle-info" aria-hidden="true" />
               </span>
@@ -331,7 +378,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
           <div>
             <div className="text-3xl font-bold color-text-primary mb-1">{activeActions.length}</div>
             <p className="text-xs color-text-secondary">
-              {onTrackActionsCount} no prazo · {overdueActions.length} em atraso · {reviewDueActions.length} para revisão
+              {onTrackActionsCount} no prazo · {overdueActions.length} atrasadas · {reviewDueActions.length} para revisão
             </p>
           </div>
           <div className="mt-4 pt-3 border-t border-border flex justify-between items-center text-xs">
@@ -340,7 +387,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
               className="text-primary hover:underline font-medium"
               onClick={() => onNavigate('acoes')}
             >
-              Ver Quadro de Ações →
+              Acompanhar medidas →
             </button>
           </div>
         </div>
@@ -349,186 +396,98 @@ export const TodayView: React.FC<TodayViewProps> = ({
       {/* 4. Layout Principal: Ações & Tarefas em Destaque + Coletas em Andamento */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
-          {/* Seção A: Planos de Ação & Tarefas em Execução (EM EVIDÊNCIA no topo) */}
+          {/* Seção A: Riscos e Medidas Prioritárias do Ciclo */}
           <div className="card bg-surface overflow-hidden">
             <div className="p-4 border-b border-border flex items-center justify-between bg-surface-subtle">
               <div className="flex items-center gap-2">
                 <i className="fa-solid fa-list-check color-text-muted" aria-hidden="true" />
                 <h2 className="text-sm font-semibold color-text-primary m-0">
-                  Planos de Ação & Tarefas em Execução
+                  O que precisa de atenção
                 </h2>
-                <span className="badge badge-neutral">{activeActions.length}</span>
+                <span className="badge badge-neutral">{pendingAssessments.length + activeActions.length}</span>
               </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  onClick={onOpenNewAction}
+                  onClick={() => onNavigate('riscos')}
                 >
-                  <i className="fa-solid fa-plus mr-1" aria-hidden="true" /> Nova Ação
+                  Ver Riscos
                 </button>
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm text-xs font-medium"
                   onClick={() => onNavigate('acoes')}
                 >
-                  Ver Todas →
+                  Ver medidas →
                 </button>
               </div>
             </div>
 
-            <div className="p-4">
-              {activeActions.length === 0 ? (
-                <div className="space-y-4 py-2">
-                  <div className="pb-2 border-b border-border">
-                    <div className="flex items-center gap-1.5">
-                      <h3 className="text-xs font-semibold color-text-primary m-0">Planos de Ação Recomendados</h3>
-                      <span className="info-hint-icon" title="Medidas preventivas alinhadas às diretrizes de riscos psicossociais (NR-1)">
-                        <i className="fa-solid fa-circle-info" aria-hidden="true" />
-                      </span>
-                    </div>
-                    <p className="text-xs color-text-secondary m-0 mt-0.5">
-                      Sugestões estruturadas para iniciar a prevenção na sua equipe:
-                    </p>
+            <div className="p-4 space-y-4">
+              {pendingAssessments.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider color-text-muted">
+                    Sinais e avaliações que aguardam um próximo passo
                   </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    {/* Template 1 */}
-                    <div className="card p-3 bg-surface border border-border flex flex-col justify-between hover:border-border-strong transition-colors">
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <div className="w-8 h-8 rounded-lg bg-surface-subtle color-text-secondary flex items-center justify-center text-sm border border-border">
-                            <i className="fa-solid fa-clock-rotate-left" aria-hidden="true" />
-                          </div>
-                          <span className="badge badge-neutral text-[10px]">Organizacional</span>
-                        </div>
+                  <div className="divide-y divide-border rounded-lg border border-border px-3">
+                    {pendingAssessments.slice(0, 3).map((item) => (
+                      <div key={item.id} className="py-2.5 flex items-center justify-between gap-3">
                         <div>
-                          <h4 className="text-xs font-semibold color-text-primary mb-1">Revisão de Prazos & Ritmo</h4>
-                          <p className="text-[11px] color-text-secondary m-0">
-                            Equilíbrio de demandas e pausas ativas para prevenir sobrecarga contínua.
-                          </p>
+                          <div className="flex items-center gap-2">
+                            <span className={`badge ${item.status === 'investigating' ? 'badge-warning' : 'badge-primary'} text-[10px]`}>
+                              {item.status === 'investigating' ? 'Avaliar achado' : 'Sem medida vinculada'}
+                            </span>
+                            <strong className="text-xs color-text-primary">{item.title}</strong>
+                          </div>
+                          {item.groupExposed && (
+                            <span className="text-[11px] color-text-muted">Grupo: {item.groupExposed}</span>
+                          )}
                         </div>
-                      </div>
-                      <div className="pt-3 mt-2 border-t border-border">
                         <button
                           type="button"
-                          disabled={adoptingTemplate === 'prazos'}
-                          className="btn btn-secondary btn-xs w-full"
-                          onClick={() =>
-                            handleAdoptTemplate({
-                              id: 'prazos',
-                              title: 'Revisão de Demandas & Ritmo Sustentável',
-                              what: 'Mapear picos de entrega e instituir intervalos de pausa programada entre ciclos de trabalho intensivo.',
-                              why: 'Prevenção de sobrecarga e melhoria da sustentabilidade do ritmo de trabalho.',
-                              hierarchy: 'organizacional',
-                            })
-                          }
+                          className="btn btn-primary btn-xs whitespace-nowrap"
+                          onClick={() => (onOpenRisk ? onOpenRisk(item.id) : onNavigate('riscos'))}
                         >
-                          {adoptingTemplate === 'prazos' ? (
-                            'Adotando...'
-                          ) : (
-                            <>
-                              <i className="fa-solid fa-plus mr-1" aria-hidden="true" /> Adotar Medida
-                            </>
-                          )}
+                          {isViewer ? 'Ver detalhes →' : item.status === 'investigating' ? 'Avaliar →' : 'Criar medida →'}
                         </button>
                       </div>
-                    </div>
-
-                    {/* Template 2 */}
-                    <div className="card p-3 bg-surface border border-border flex flex-col justify-between hover:border-border-strong transition-colors">
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <div className="w-8 h-8 rounded-lg bg-success-subtle text-success flex items-center justify-center text-sm border border-success-border">
-                            <i className="fa-solid fa-shield-halved" aria-hidden="true" />
-                          </div>
-                          <span className="badge badge-success text-[10px] cursor-help" title="Conformidade com a Lei 14.457/22 (CIPA) e canal ético de acolhimento">Institucional</span>
-                        </div>
-                        <div>
-                          <h4 className="text-xs font-semibold color-text-primary mb-1">Prevenção ao Assédio</h4>
-                          <p className="text-[11px] color-text-secondary m-0">
-                            Canal de acolhimento seguro, regras de conduta e garantia antirretaliação.
-                          </p>
-                        </div>
-                      </div>
-                      <div className="pt-3 mt-2 border-t border-border">
-                        <button
-                          type="button"
-                          disabled={adoptingTemplate === 'assedio'}
-                          className="btn btn-secondary btn-xs w-full"
-                          onClick={() =>
-                            handleAdoptTemplate({
-                              id: 'assedio',
-                              title: 'Canal de Acolhimento & Prevenção ao Assédio',
-                              what: 'Divulgar código de conduta institucional e canal protegido de escuta e apuração sem retaliação.',
-                              why: 'Promoção de ambiente seguro e canal ético de escuta (alinhado à Lei 14.457/22 e NR-1).',
-                              hierarchy: 'organizacional',
-                            })
-                          }
-                        >
-                          {adoptingTemplate === 'assedio' ? (
-                            'Adotando...'
-                          ) : (
-                            <>
-                              <i className="fa-solid fa-plus mr-1" aria-hidden="true" /> Adotar Medida
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Template 3 */}
-                    <div className="card p-3 bg-surface border border-border flex flex-col justify-between hover:border-border-strong transition-colors">
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <div className="w-8 h-8 rounded-lg bg-surface-subtle color-text-secondary flex items-center justify-center text-sm border border-border">
-                            <i className="fa-solid fa-comments" aria-hidden="true" />
-                          </div>
-                          <span className="badge badge-neutral text-[10px]">Coletiva</span>
-                        </div>
-                        <div>
-                          <h4 className="text-xs font-semibold color-text-primary mb-1">Segurança Psicológica</h4>
-                          <p className="text-[11px] color-text-secondary m-0">
-                            Espaço periódico para diálogo aberto, tratamento de erros e alinhamento de equipe.
-                          </p>
-                        </div>
-                      </div>
-                      <div className="pt-3 mt-2 border-t border-border">
-                        <button
-                          type="button"
-                          disabled={adoptingTemplate === 'seguranca'}
-                          className="btn btn-secondary btn-xs w-full"
-                          onClick={() =>
-                            handleAdoptTemplate({
-                              id: 'seguranca',
-                              title: 'Roda de Diálogo & Alinhamento de Equipe',
-                              what: 'Estruturar reuniões periódicas curtas com foco em melhoria contínua e comunicação aberta sem julgamento.',
-                              why: 'Aumento da segurança psicológica, clareza operacional e redução de atritos interpessoais.',
-                              hierarchy: 'coletiva',
-                            })
-                          }
-                        >
-                          {adoptingTemplate === 'seguranca' ? (
-                            'Adotando...'
-                          ) : (
-                            <>
-                              <i className="fa-solid fa-plus mr-1" aria-hidden="true" /> Adotar Medida
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </div>
+                    ))}
                   </div>
                 </div>
-              ) : (
+              )}
+
+              {prioritizedActions.length === 0 && pendingAssessments.length === 0 ? (
+                <div className="space-y-3 py-2">
+                  <div className="text-xs font-semibold color-text-primary">{surveys.length > 0 ? 'Pesquisas em andamento' : 'Nenhuma pendência agora'}</div>
+                  <p className="text-xs color-text-secondary m-0">
+                    {surveys.length > 0
+                      ? 'Acompanhe as respostas. Quando um resultado estiver disponível, a plataforma destacará sinais e sugerirá próximos passos.'
+                      : 'Comece com uma pesquisa. Quando o resultado estiver disponível, a plataforma destacará sinais e sugerirá medidas para você revisar.'}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {!isViewer && surveys.length === 0 ? (
+                      <button type="button" className="btn btn-primary btn-xs" onClick={onOpenNewSurvey}>
+                        Criar pesquisa
+                      </button>
+                    ) : surveys.length > 0 ? (
+                      <button type="button" className="btn btn-primary btn-xs" onClick={() => onNavigate('pesquisas')}>
+                        Acompanhar pesquisas
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : prioritizedActions.length > 0 && (
                 <div className="divide-y divide-border">
-                  {activeActions.slice(0, 4).map((action) => {
+                  {prioritizedActions.slice(0, 5).map((action) => {
                     const isOverdue = action.dueDate && action.dueDate < todayStr && ['planned', 'in_progress'].includes(action.status);
                     const isReview = action.status === 'implemented' && action.reviewDate && action.reviewDate <= todayStr;
+                    const assigneeName = action.owner || action.who || 'Responsável não atribuído';
+                    const hierarchyLabel = action.hierarchy || action.controlHierarchy;
                     return (
                       <div key={action.id} className="py-3 flex items-center justify-between gap-4">
                         <div className="space-y-1">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
                             <span
                               className={`badge ${isOverdue
                                 ? 'badge-danger'
@@ -542,29 +501,35 @@ export const TodayView: React.FC<TodayViewProps> = ({
                               {isOverdue
                                 ? 'Atrasada'
                                 : isReview
-                                  ? 'Aferir Eficácia'
+                                  ? 'Aguardar / Revisar'
                                   : action.status === 'in_progress'
                                     ? 'Em Execução'
-                                    : 'Planejada'}
+                                    : action.status === 'implemented'
+                                      ? 'Implantada'
+                                      : 'Planejada'}
                             </span>
-                            <span className="font-semibold text-sm hover:text-primary cursor-pointer" onClick={() => onNavigate('acoes')}>
+                            <span
+                              className="font-semibold text-sm hover:text-primary cursor-pointer"
+                              onClick={() => (action.assessmentId && onOpenRisk ? onOpenRisk(action.assessmentId) : onNavigate('acoes'))}
+                            >
                               {action.title}
                             </span>
                           </div>
-                          <div className="flex items-center gap-3 text-xs color-text-muted">
+                          <div className="flex items-center gap-3 text-xs color-text-muted flex-wrap">
                             <span>
                               <i className="fa-solid fa-user-tie mr-1" aria-hidden="true" />
-                              {action.who || 'Responsável não atribuído'}
+                              {assigneeName}
+                              {action.ownerActive === false && ' (conta desativada)'}
                             </span>
                             {action.dueDate && (
                               <span className={isOverdue ? 'color-danger font-medium' : ''}>
                                 <i className="fa-regular fa-calendar mr-1" aria-hidden="true" />
-                                Prazo: {new Date(action.dueDate).toLocaleDateString('pt-BR')}
+                                Prazo: {new Date(`${action.dueDate}T12:00:00`).toLocaleDateString('pt-BR')}
                               </span>
                             )}
-                            {action.controlHierarchy && (
+                            {hierarchyLabel && (
                               <span className="badge badge-neutral text-[10px]">
-                                {action.controlHierarchy}
+                                {hierarchyLabel}
                               </span>
                             )}
                           </div>
@@ -572,9 +537,9 @@ export const TodayView: React.FC<TodayViewProps> = ({
                         <button
                           type="button"
                           className="btn btn-secondary btn-xs whitespace-nowrap"
-                          onClick={() => onNavigate('acoes')}
+                          onClick={() => (action.assessmentId && onOpenRisk ? onOpenRisk(action.assessmentId) : onNavigate('acoes'))}
                         >
-                          Gerenciar
+                          {isReview ? 'Acompanhar' : 'Gerenciar'}
                         </button>
                       </div>
                     );
@@ -590,7 +555,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
               <div className="flex items-center gap-2">
                 <i className="fa-solid fa-clipboard-list text-primary" aria-hidden="true" />
                 <h2 className="text-sm font-semibold color-text-primary m-0">
-                  Coletas em Andamento
+                  Pesquisas em andamento
                 </h2>
                 {surveys.length > 0 && (
                   <span className="badge badge-neutral">{surveys.length} ativas</span>
@@ -601,7 +566,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 className="btn btn-ghost btn-sm text-xs font-medium"
                 onClick={() => onNavigate('pesquisas')}
               >
-                Ver Todas as Pesquisas →
+                Ver pesquisas →
               </button>
             </div>
 
@@ -612,14 +577,16 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     <i className="fa-solid fa-clipboard-list" aria-hidden="true" />
                   </div>
                   <h3 className="font-semibold text-base color-text-primary mb-2">
-                    Nenhuma coleta ativa neste ciclo
+                    Nenhuma pesquisa ativa
                   </h3>
                   <p className="text-xs color-text-secondary max-w-md mx-auto mb-6 leading-relaxed">
-                    Inicie um novo ciclo de escuta para coletar percepções anônimas da equipe com sigilo e conformidade NR-1.
+                    Inicie uma pesquisa para ouvir a equipe. Os resultados aparecem aqui após o encerramento e a liberação por privacidade.
                   </p>
-                  <button type="button" className="btn btn-primary btn-sm px-5 py-2.5" onClick={onOpenNewSurvey}>
-                    <i className="fa-solid fa-plus mr-1.5" aria-hidden="true" /> Abrir Nova Coleta
-                  </button>
+                  {!isViewer && (
+                    <button type="button" className="btn btn-primary btn-sm px-5 py-2.5" onClick={onOpenNewSurvey}>
+                      <i className="fa-solid fa-plus mr-1.5" aria-hidden="true" /> Criar pesquisa
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="overflow-x-auto py-2">
@@ -670,7 +637,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                               </div>
                             </td>
                             <td className="text-right">
-                              {hasNoResponses ? (
+                              {hasNoResponses && !isViewer ? (
                                 <button
                                   type="button"
                                   className="btn btn-primary btn-xs"
@@ -709,10 +676,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
         {/* 5. Barra Lateral Direita: Situação das Coletas + Governança NR-1 */}
         <div className="space-y-6">
-          {/* Card: Diagnóstico Imediato das Coletas */}
+          {/* Card: Participação nas Pesquisas */}
           <div className="card p-5 bg-surface border border-border">
             <h3 className="text-xs font-bold uppercase tracking-wider color-text-muted mb-3">
-              Situação Operacional das Coletas
+              Participação nas pesquisas
             </h3>
             {noResponseSurveys.length > 0 ? (
               <div className="space-y-3">
@@ -721,62 +688,32 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   {noResponseSurveys.length} {noResponseSurveys.length === 1 ? 'pesquisa não possui nenhuma resposta' : 'pesquisas não possuem nenhuma resposta'}.
                 </div>
                 <p className="text-xs color-text-secondary">
-                  Envie o link seguro aos colaboradores ou dispare via WhatsApp para garantir o quórum amostral mínimo de 5 respostas.
+                  Compartilhe o link por e-mail, planilha ou QR Code. Resultados de grupo exigem pelo menos 5 respostas.
                 </p>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm w-full"
-                  onClick={() => handleCopyLink(noResponseSurveys[0].id)}
-                >
-                  <i className="fa-solid fa-paper-plane mr-1" aria-hidden="true" />
-                  {copyFeedback === noResponseSurveys[0].id ? 'Link Copiado para Envio!' : 'Copiar Link de Disparo'}
-                </button>
+                {!isViewer && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm w-full"
+                    onClick={() => handleCopyLink(noResponseSurveys[0].id)}
+                  >
+                    <i className="fa-solid fa-paper-plane mr-1" aria-hidden="true" />
+                    {copyFeedback === noResponseSurveys[0].id ? 'Link copiado' : 'Copiar link da pesquisa'}
+                  </button>
+                )}
               </div>
             ) : (
               <div className="space-y-2 text-xs color-text-secondary">
                 <div className="flex items-center gap-2 text-success font-semibold">
                   <i className="fa-solid fa-circle-check" aria-hidden="true" />
-                  <span>Adesão em ritmo adequado</span>
+                  <span>Pesquisas recebendo respostas</span>
                 </div>
                 <p>
-                  As pesquisas ativas estão recebendo respostas. Acompanhe a evolução do quórum de cada setor.
+                  A participação de cada pesquisa aparece na lista ao lado.
                 </p>
               </div>
             )}
           </div>
 
-          {/* Card: Resumo de Planos de Ação */}
-          <div className="card p-5 bg-surface border border-border">
-            <h3 className="text-xs font-bold uppercase tracking-wider color-text-muted mb-3">
-              Planos de Ação
-            </h3>
-            <div className="space-y-3 text-xs">
-              <div className="flex items-center justify-between pb-2 border-b border-border">
-                <span className="color-text-secondary">Ações em execução</span>
-                <strong className="font-semibold text-primary">{onTrackActionsCount}</strong>
-              </div>
-              <div className="flex items-center justify-between pb-2 border-b border-border">
-                <span className="color-text-secondary">Ações em atraso</span>
-                <strong className={`font-semibold ${overdueActions.length > 0 ? 'text-danger' : 'color-text-muted'}`}>
-                  {overdueActions.length}
-                </strong>
-              </div>
-              <div className="flex items-center justify-between pb-2 border-b border-border">
-                <span className="color-text-secondary">Aguardando aferição de eficácia</span>
-                <strong className="font-semibold text-warning">{reviewDueActions.length}</strong>
-              </div>
-              <div className="pt-2">
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm w-full"
-                  onClick={() => onNavigate('acoes')}
-                >
-                  <i className="fa-solid fa-table-columns mr-1" aria-hidden="true" />
-                  Abrir Kanban de Ações
-                </button>
-              </div>
-            </div>
-          </div>
         </div>
       </div>
     </div>

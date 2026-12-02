@@ -3,6 +3,7 @@ const storage = require('../config/equilibraStorage');
 const { snapshotInstrument, surveyInstrument, instrumentForModel } = require('../domain/instruments');
 const { aggregate, summarizeDistribution } = require('../domain/analysis');
 const { dispatchSurveyViaEmail } = require('./emailService');
+const { encryptToken, decryptToken } = require('../config/identityCrypto');
 
 const MIN_RESULTS = 5;
 
@@ -98,6 +99,7 @@ function openSurvey({ surveyId, accountId, baseUrl = '', channel = null }) {
       surveyId: survey.id,
       memberId,
       tokenHash: hash(token),
+      encryptedToken: encryptToken(token),
       segmentId: segId,
       used: false,
       usedDay: null
@@ -107,7 +109,6 @@ function openSurvey({ surveyId, accountId, baseUrl = '', channel = null }) {
       memberId,
       name: member?.name || 'Participante',
       email: member?.email || '',
-      phone: member?.phone || '',
       segmentId: segId,
       groupName: segGroup?.name || 'Geral',
       token,
@@ -174,6 +175,7 @@ function reissueLinks({ surveyId, accountId, baseUrl = '' }) {
     if (inv.used !== true) {
       const newToken = crypto.randomBytes(24).toString('hex');
       inv.tokenHash = hash(newToken);
+      inv.encryptedToken = encryptToken(newToken);
       updatedCount++;
 
       const member = members.find((m) => m.id === inv.memberId);
@@ -183,7 +185,6 @@ function reissueLinks({ surveyId, accountId, baseUrl = '' }) {
         memberId: inv.memberId,
         name: member?.name || 'Participante',
         email: member?.email || '',
-        phone: member?.phone || '',
         segmentId: inv.segmentId,
         groupName: group?.name || 'Geral',
         token: newToken,
@@ -409,10 +410,83 @@ function openScheduledSurveys(targetAccountId = null, baseUrl = '') {
   };
 }
 
+/**
+ * Obtém os links individuais atuais de uma pesquisa aberta sem invalidar os já enviados.
+ * Para convites legados sem encryptedToken, gera e persiste um novo token automaticamente.
+ */
+function getSurveyInvitationLinks({ surveyId, accountId, baseUrl = '' }) {
+  const surveys = storage.read('surveys');
+  const survey = surveys.find((s) => s.id === surveyId && s.accountId === accountId);
+  if (!survey) return { error: 'not_found', status: 404, message: 'Pesquisa não encontrada.' };
+  if (survey.status !== 'open') {
+    return { error: 'invalid_status', status: 409, message: 'Apenas pesquisas abertas possuem links de coleta.' };
+  }
+
+  const effectiveBaseUrl = (baseUrl && baseUrl.trim()) || process.env.APP_URL || `http://localhost:${process.env.PORT || 3000}`;
+  const invitations = storage.read('invitations');
+  const members = storage.read('members').filter((m) => m.accountId === accountId);
+  const groups = storage.read('groups').filter((g) => g.accountId === accountId);
+
+  let dirty = false;
+  const links = [];
+
+  for (const inv of invitations) {
+    if (inv.surveyId !== survey.id) continue;
+    const member = members.find((m) => m.id === inv.memberId);
+    const group = groups.find((g) => g.id === inv.segmentId);
+    const isUsed = inv.used === true || Boolean(inv.usedAt);
+
+    if (isUsed) {
+      links.push({
+        id: inv.id,
+        name: member?.name || 'Participante',
+        email: member?.email || '',
+        groupName: group?.name || 'Geral',
+        used: true,
+        token: null,
+        link: null,
+      });
+      continue;
+    }
+
+    let token = inv.encryptedToken ? decryptToken(inv.encryptedToken) : '';
+    if (!token || hash(token) !== inv.tokenHash) {
+      token = crypto.randomBytes(24).toString('hex');
+      inv.tokenHash = hash(token);
+      inv.encryptedToken = encryptToken(token);
+      dirty = true;
+    }
+
+    links.push({
+      id: inv.id,
+      memberId: inv.memberId,
+      name: member?.name || 'Participante',
+      email: member?.email || '',
+      segmentId: inv.segmentId,
+      groupName: group?.name || 'Geral',
+      used: false,
+      token,
+      link: `${effectiveBaseUrl}/responder/${token}`,
+    });
+  }
+
+  if (dirty) {
+    storage.write('invitations', invitations);
+  }
+
+  return {
+    ok: true,
+    survey,
+    sharedLink: `${effectiveBaseUrl}/responder/${survey.id}`,
+    links,
+  };
+}
+
 module.exports = {
   MIN_RESULTS,
   openSurvey,
   reissueLinks,
+  getSurveyInvitationLinks,
   getParticipation,
   extendSurvey,
   closeSurvey,

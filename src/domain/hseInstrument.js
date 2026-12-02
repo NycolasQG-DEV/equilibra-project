@@ -51,6 +51,7 @@ const reverseItems = [3,5,6,9,12,14,16,18,20,21,22,34];
 module.exports = {
   id:'hse-indicator-pt', name:'HSE — indicador de estresse (português publicado)', version:1,
   available:true, validated:false, category:'Instrumento publicado', channel:'web', minimumResponses:5,
+  interpretationMode:'descriptive-only',
   dashboardType:'hse-nr1',
   status:'HSE • português publicado • 35 itens',
   description:'Instrumento HSE sobre condições de trabalho. Seis áreas e sete subescalas; apoio dividido entre gestão e colegas.',

@@ -10,9 +10,6 @@ process.env.EQUILIBRA_DATA_DIR = tempDir;
 process.env.NODE_ENV = "test";
 process.env.GROQ_API_KEY = "";
 process.env.AI_MODEL = "";
-process.env.MERCADOPAGO_ACCESS_TOKEN = "";
-process.env.MERCADOPAGO_WEBHOOK_SECRET = "";
-process.env.BILLING_ENFORCE = "false";
 
 const app = require("../src/server");
 const storage = require("../src/config/equilibraStorage");

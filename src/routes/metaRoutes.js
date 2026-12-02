@@ -26,7 +26,7 @@ router.get('/meta', protectedRoute, (req, res) =>
 
 router.put('/meta/account', protectedRoute, (req, res) => {
   const accounts = read('accounts');
-  const org = accounts.find((item) => item.id === req.account.billingAccountId);
+  const org = accounts.find((item) => item.id === req.account.workspaceId);
   if (!org) return fail(res, 404, 'Conta da empresa não encontrada.');
 
   if (req.body.companyName || req.body.company) {

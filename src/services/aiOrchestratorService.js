@@ -199,6 +199,7 @@ async function callLLMEnrichment({ factorLabel, score, groupName, descriptiveInt
     `Hipótese base: ${technicalHypothesis}\n` +
     `Refine a redação da hipótese técnica para o parecer ergonômico.`;
 
+  const model = (process.env.AI_MODEL || '').trim() || 'openai/gpt-oss-20b';
   const res = await fetch(endpoint, {
     method: 'POST',
     headers: {
@@ -206,13 +207,14 @@ async function callLLMEnrichment({ factorLabel, score, groupName, descriptiveInt
       Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
     },
     body: JSON.stringify({
-      model: process.env.AI_MODEL || 'openai/gpt-oss-20b',
+      model,
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
       ],
       temperature: 0.3,
-      max_tokens: 400,
+      max_tokens: 600,
+      ...(model.includes('gpt-oss') ? { reasoning_effort: 'low' } : {}),
     }),
     signal: AbortSignal.timeout(6000),
   });

@@ -1,6 +1,6 @@
 const path = require('node:path');
 const fs = require('node:fs');
-if (fs.existsSync(path.join(__dirname, '..', '.env'))) process.loadEnvFile(path.join(__dirname, '..', '.env'));
+if (process.env.NODE_ENV !== 'test' && fs.existsSync(path.join(__dirname, '..', '.env'))) process.loadEnvFile(path.join(__dirname, '..', '.env'));
 if (require.main === module) require('./config/writerLock').acquire();
 const express = require('express');
 const api = require('./routes/equilibraRoutes');
@@ -10,6 +10,8 @@ const { initializeStorage } = require('./config/equilibraStorage');
 const app = express();
 const port = Number(process.env.PORT) || 3000;
 app.disable('x-powered-by');
+// Render encaminha a requisição por um proxy; use o IP do cliente nos limites por IP.
+if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
 app.use(express.json({ limit: '10mb' }));
 app.use((request, response, next) => {
   response.set('Cache-Control', 'no-store');
@@ -32,10 +34,8 @@ const { createStorageCommitMiddleware } = require('./middleware/storageCommit');
 
 app.use(logger.requestLogger);
 app.use('/api', createStorageCommitMiddleware(storage));
-app.use('/api/auth', createRateLimiter({ maxRequests: 30, windowMs: 15 * 60 * 1000 }));
 app.use('/api/respond', createRateLimiter({ maxRequests: 600, windowMs: 15 * 60 * 1000 }));
 app.use('/api/recovery', createRateLimiter({ maxRequests: 15, windowMs: 15 * 60 * 1000 }));
-app.post('/api/billing/webhook', management.webhook);
 app.use('/api', require('./routes/recoveryRoutes'));
 app.use('/api/management', management.createRouter(api.protectedRoute));
 app.use('/api/evidence', evidence.createRouter(api.protectedRoute));
@@ -101,7 +101,7 @@ if (require.main === module) {
   const scheduler = require('./services/scheduler');
   serverInstance = app.listen(port, () => {
     console.log(`Equilibra: http://localhost:${port}`);
-    const run = () => { try { scheduler.tick(); } catch (error) { console.error('Agendador indisponÃ­vel:', error.name); } };
+    const run = () => { Promise.resolve(scheduler.tick()).catch((error) => console.error('Agendador indisponÃ­vel:', error.name)); };
     run(); setInterval(run, 60000).unref();
   });
 }

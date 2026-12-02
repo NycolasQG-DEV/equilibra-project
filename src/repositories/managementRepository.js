@@ -6,11 +6,13 @@ function empty(accountId) {
     id: accountId,
     assessments: [],
     actions: [],
+    recommendations: [],
+    inboxRead: [],
     audit: [],
     invitations: [],
     schedules: [],
-    subscriptions: [],
     recovery: [],
+    notifications: [],
   };
 }
 function get(accountId) {
@@ -28,7 +30,7 @@ function transaction(account, event, mutate) {
     state = empty(account.id);
     all.push(state);
   }
-  const previousRecords = [...state.assessments, ...state.actions].map((row) =>
+  const previousRecords = [...state.assessments, ...state.actions, ...(state.recommendations || [])].map((row) =>
     structuredClone(row),
   );
   const result = mutate(state);
@@ -41,7 +43,7 @@ function transaction(account, event, mutate) {
     entityId: result?.id || null,
     previousHash: state.audit.at(-1)?.hash || null,
   };
-  if (event.startsWith("assessment.") || event.startsWith("action.")) {
+  if (event.startsWith("assessment.") || event.startsWith("action.") || event.startsWith("recommendation.") || event.startsWith("inbox.")) {
     entry.before = previousRecords.find((row) => row.id === result?.id) || null;
     entry.after = result ? structuredClone(result) : null;
   }

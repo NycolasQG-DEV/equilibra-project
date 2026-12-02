@@ -99,12 +99,6 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                 respondentes individuais ou contornar as regras de quórum mínimo (N &ge; 5) e
                 supressão estatística da plataforma.
               </p>
-              <p className="m-0">
-                <strong>4. Assinaturas e Cancelamento:</strong> O acesso às funcionalidades pagas
-                segue os limites do plano contratado (colaboradores, grupos, empresas e usuários).
-                O cancelamento pode ser solicitado a qualquer momento, mantendo-se o acesso de
-                consulta e exportação dos relatórios históricos durante o período vigente.
-              </p>
             </>
           ) : (
             <>
@@ -116,8 +110,8 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               </p>
               <p className="m-0">
                 <strong>2. Dados Coletados e Criptografia:</strong> Armazenamos dados cadastrais de
-                gestores (nome, e-mail, senha derivada com scrypt) e lista de colaboradores para
-                envio de convites (nome, e-mail e telefone criptografado com AES-256-GCM).
+                gestores (nome, e-mail, senha derivada com scrypt) e dados básicos dos colaboradores
+                (nome e e-mail) para organizar grupos e distribuir pesquisas.
               </p>
               <p className="m-0">
                 <strong>3. Anonimato por Desenho nas Respostas:</strong> As respostas submetidas não

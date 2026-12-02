@@ -162,7 +162,6 @@ function runSeed() {
         accountId: ACC_ID,
         name: `Colaborador Fictício ${memberSequence}`,
         email: `colaborador${memberSequence}@zenai-demo.test`,
-        phone: `1198888${String(memberSequence).padStart(4, '0')}`,
         createdAt: '2025-06-20T10:00:00.000Z'
       });
       groupMemberIds.push(mId);
@@ -749,17 +748,6 @@ function runSeed() {
     }
   ];
 
-  const subscriptions = [
-    {
-      id: 'sub-zenai-pro-2026',
-      accountId: ACC_ID,
-      plan: 'pro',
-      status: 'active',
-      startedAt: '2025-08-15T10:00:00.000Z',
-      provider: 'mercadopago'
-    }
-  ];
-
   // Trilha de auditoria encadeada com hash SHA-256
   const audit = [];
   function addAuditEvent(action, entityId, actorName, actorId, before, after, timestamp) {
@@ -780,7 +768,6 @@ function runSeed() {
   }
 
   addAuditEvent('workspace.created', ACC_ID, 'Sistema', 'system', null, null, '2025-06-15T09:00:00.000Z');
-  addAuditEvent('billing.subscription_activated', subscriptions[0].id, 'Mercado Pago', 'system', null, null, '2025-08-15T10:00:00.000Z');
   addAuditEvent('team.member_added', teamMember1.id, 'Nycolas', ACC_ID, null, { email: teamMember1.email, role: 'editor' }, '2025-08-20T10:00:00.000Z');
   addAuditEvent('team.member_added', teamMember2.id, 'Nycolas', ACC_ID, null, { email: teamMember2.email, role: 'viewer' }, '2025-09-01T14:30:00.000Z');
   addAuditEvent('action.created', actions[0].id, 'Dr. Carlos Eduardo', teamMember2.id, null, actions[0], '2025-12-10T09:00:00.000Z');
@@ -798,7 +785,6 @@ function runSeed() {
     invitations: [],
     schedules: [],
     aiHistory: [],
-    subscriptions,
     recovery: []
   };
 

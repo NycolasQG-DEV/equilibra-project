@@ -5,7 +5,7 @@ import type { Group } from '../../../types';
 interface SurveyCreateModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (surveyId: string) => void;
 }
 
 const CATALOG_MODELS = [
@@ -51,6 +51,7 @@ export const SurveyCreateModal: React.FC<SurveyCreateModalProps> = ({
   const [groups, setGroups] = useState<Group[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [createdSurveyId, setCreatedSurveyId] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -61,6 +62,7 @@ export const SurveyCreateModal: React.FC<SurveyCreateModalProps> = ({
       setDurationDays(30);
       setModelId(CATALOG_MODELS[0].id);
       setError(null);
+      setCreatedSurveyId(null);
       get<Group[]>('/groups')
         .then((data) => {
           if (Array.isArray(data)) {
@@ -121,28 +123,39 @@ export const SurveyCreateModal: React.FC<SurveyCreateModalProps> = ({
       return;
     }
 
+    let draftWasSaved = Boolean(createdSurveyId);
     try {
       setSubmitting(true);
       setError(null);
 
-      const startsAt = new Date().toISOString();
-      const endsAt = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000).toISOString();
+      let surveyId = createdSurveyId;
+      if (!surveyId) {
+        const endsAt = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000).toISOString();
+        const created = await post<{ id: string }>('/surveys', {
+          title: title.trim(),
+          cycle: cycle.trim(),
+          model: selectedModel.name,
+          groupIds: selectedGroups,
+          collectionChannel: 'web',
+          startsAt: null,
+          endsAt,
+        });
+        if (!created?.id) throw new Error('A pesquisa não foi criada. Tente novamente.');
+        surveyId = created.id;
+        draftWasSaved = true;
+        setCreatedSurveyId(surveyId);
+      }
 
-      await post('/surveys', {
-        title: title.trim(),
-        cycle: cycle.trim(),
-        model: selectedModel.name,
-        groupIds: selectedGroups,
-        collectionChannel: 'web',
-        startsAt,
-        endsAt,
-      });
+      await post(`/surveys/${surveyId}/open`, {});
 
       setTitle('');
-      onSuccess();
+      setCreatedSurveyId(null);
+      onSuccess(surveyId);
       onClose();
     } catch (err: any) {
-      setError(err?.message || 'Erro ao criar o ciclo de pesquisa.');
+      setError(draftWasSaved
+        ? `O rascunho foi salvo, mas a coleta não abriu: ${err?.message || 'erro inesperado'}. Corrija o problema e tente abrir de novo, ou feche a janela para encontrar o rascunho em Pesquisas.`
+        : err?.message || 'Erro ao criar o ciclo de pesquisa.');
     } finally {
       setSubmitting(false);
     }
@@ -258,7 +271,7 @@ export const SurveyCreateModal: React.FC<SurveyCreateModalProps> = ({
               <div>
                 <label className="label text-xs font-semibold block mb-1">Setores / GHEs Participantes *</label>
                 <p className="text-[11px] color-text-muted mb-2.5">
-                  Apenas setores com 5 ou mais respostas exibem médias individuais no relatório.
+                  Médias por setor só aparecem quando houver pelo menos 5 respostas naquele setor.
                 </p>
                 {groups.length === 0 ? (
                   <div className="p-3 rounded-lg bg-warning-bg border border-warning-border text-xs text-warning-text">
@@ -334,7 +347,7 @@ export const SurveyCreateModal: React.FC<SurveyCreateModalProps> = ({
                   <div><strong>Título:</strong> {title}</div>
                   <div><strong>Ciclo:</strong> {cycle}</div>
                   <div><strong>Público:</strong> {selectedGroupObjects.map((g) => g.name).join(', ')}</div>
-                  <div><strong>Canal:</strong> Link Web individual anônimo + disparo por e-mail</div>
+                  <div><strong>Distribuição:</strong> E-mail, planilha ou QR Code (único ou individual)</div>
                 </div>
               </div>
             </div>
@@ -362,7 +375,7 @@ export const SurveyCreateModal: React.FC<SurveyCreateModalProps> = ({
               ) : submitting ? (
                 <><i className="fa-solid fa-spinner fa-spin mr-1" aria-hidden="true" /> Criando...</>
               ) : (
-                <><i className="fa-solid fa-paper-plane mr-1" aria-hidden="true" /> Iniciar Coleta</>
+                <><i className="fa-solid fa-paper-plane mr-1" aria-hidden="true" /> Confirmar e abrir coleta</>
               )}
             </button>
           </div>

@@ -19,7 +19,6 @@ const path = require('node:path');
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'equilibra-phase6-risk-'));
 process.env.EQUILIBRA_DATA_DIR = directory;
-process.env.BILLING_ENFORCE = 'false';
 process.env.GROQ_API_KEY = '';
 process.env.AI_MODEL = '';
 

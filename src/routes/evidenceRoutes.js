@@ -46,6 +46,7 @@ function createRouter(protectedRoute) {
       participantCount,
       groupId,
       surveyId,
+      assessmentId,
       establishmentRef,
       workPeriod,
       sourceDocument,
@@ -63,6 +64,17 @@ function createRouter(protectedRoute) {
     }
     if (!collectionDate || !/^\d{4}-\d{2}-\d{2}$/.test(collectionDate)) {
       return res.status(400).json({ error: 'Informe a data de coleta no formato YYYY-MM-DD.' });
+    }
+    if (assessmentId) {
+      const workspace = storage.read('management').find((row) => row.id === req.account.id);
+      const linkedAssessment = workspace?.assessments?.find((row) => row.id === assessmentId);
+      if (!linkedAssessment) return res.status(404).json({ error: 'Risco relacionado não encontrado.' });
+    }
+    if (surveyId && !storage.read('surveys').some((row) => row.id === surveyId && row.accountId === req.account.id)) {
+      return res.status(404).json({ error: 'Pesquisa relacionada não encontrada.' });
+    }
+    if (groupId && !storage.read('groups').some((row) => row.id === groupId && row.accountId === req.account.id)) {
+      return res.status(404).json({ error: 'Grupo relacionado não encontrado.' });
     }
 
     const count = Number(participantCount) || 0;
@@ -83,6 +95,7 @@ function createRouter(protectedRoute) {
       quorumSuppressed: suppressed || false,
       groupId: groupId || null,
       surveyId: surveyId || null,
+      assessmentId: assessmentId || null,
       establishmentRef: establishmentRef || null,
       workPeriod: workPeriod || null,
       sourceDocument: sourceDocument || null,

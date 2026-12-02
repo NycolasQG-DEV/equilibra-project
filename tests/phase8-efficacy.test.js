@@ -19,7 +19,6 @@ const path = require('node:path');
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'equilibra-phase8-eff-'));
 process.env.EQUILIBRA_DATA_DIR = directory;
-process.env.BILLING_ENFORCE = 'false';
 process.env.GROQ_API_KEY = '';
 
 const app = require('../src/server');

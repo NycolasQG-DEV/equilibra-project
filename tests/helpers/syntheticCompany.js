@@ -89,7 +89,6 @@ function buildSyntheticCompanyData(options = {}) {
         accountId,
         name: `Colaborador Fictício ${memberIdx}`,
         email: `colaborador${memberIdx}@exemplo.test`,
-        phone: `1198888${String(memberIdx).padStart(4, '0')}`,
         createdAt: '2026-01-11T09:00:00.000Z'
       });
       groupMemberIds.push(id);
@@ -395,7 +394,6 @@ function buildSyntheticCompanyData(options = {}) {
     invitations: [],
     schedules: [],
     aiHistory: [],
-    subscriptions: [],
     recovery: []
   };
 

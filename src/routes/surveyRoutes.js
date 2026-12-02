@@ -6,6 +6,7 @@ const {
   openSurvey,
   closeSurvey,
   reissueLinks,
+  getSurveyInvitationLinks,
   getParticipation,
   extendSurvey,
 } = require('../services/surveyLifecycle');
@@ -61,8 +62,8 @@ function validateSurveyInput(req, accountId) {
     if (Number.isFinite(startsAtTime)) startsAt = new Date(startsAtTime).toISOString();
   }
 
-  const memberIds = [...new Set(groups.flatMap((g) => g.memberIds))];
-  const rootId = req.account.billingAccountId || accountId;
+  const memberIds = [...new Set(groups.flatMap((g) => g.memberIds || []))];
+  const rootId = req.account.workspaceId || accountId;
   const org = read('organizations').find((item) => item.id === accountId && !item.disabled);
   const account = read('accounts').find((item) => item.id === rootId);
   const contextSnapshot = org?.workContext || account?.onboardingContext || null;
@@ -253,53 +254,28 @@ router.post('/surveys/:id/dispatch-email', protectedRoute, async (req, res) => {
   if (req.account.role === 'viewer') {
     return fail(res, 403, 'Apenas administradores podem disparar e-mails.');
   }
-  const surveys = read('surveys');
-  const survey = surveys.find(
-    (s) => s.id === req.params.id && s.accountId === req.account.id
-  );
-  if (!survey) return fail(res, 404, 'Pesquisa não encontrada.');
-  if (survey.status !== 'open') {
-    return fail(res, 409, 'Apenas pesquisas abertas permitem envio de convites.');
+  const baseUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
+  const data = getSurveyInvitationLinks({
+    surveyId: req.params.id,
+    accountId: req.account.id,
+    baseUrl,
+  });
+  if (data.error) return fail(res, data.status, data.message);
+
+  const pendingLinks = data.links.filter((l) => !l.used && l.link);
+  if (pendingLinks.length === 0) {
+    return fail(res, 400, 'Não há convites pendentes para envio.');
   }
 
-  const invitations = scoped('invitations', req.account.id).filter(
-    (inv) => inv.surveyId === survey.id && !inv.used
-  );
-  if (invitations.length === 0) return fail(res, 400, 'Não há convites pendentes para envio.');
-
-  const members = scoped('members', req.account.id);
   const { dispatchSurveyViaEmail } = require('../services/emailService');
-  const baseUrl = `${req.protocol}://${req.get('host')}`;
-  const allInvitations = read('invitations');
-  const links = [];
-
-  for (const inv of invitations) {
-    const member = members.find((m) => m.id === inv.memberId);
-    if (member) {
-      const token = crypto.randomBytes(24).toString('hex');
-      const invInStore = allInvitations.find((item) => item.id === inv.id);
-      if (invInStore) invInStore.tokenHash = hash(token);
-      links.push({
-        memberId: member.id,
-        name: member.name,
-        email: member.email || '',
-        phone: member.phone || '',
-        segmentId: inv.segmentId,
-        token,
-        link: `${baseUrl}/responder/${token}`,
-      });
-    }
-  }
-  write('invitations', allInvitations);
-
-  const result = await dispatchSurveyViaEmail(survey, links);
+  const result = await dispatchSurveyViaEmail(data.survey, pendingLinks);
   let userMessage;
   if (result.dispatched === 0 && result.skipped > 0 && result.errors === 0) {
-    userMessage = `Nenhum e-mail enviado: ${result.skipped} colaboradores selecionados não possuem e-mail cadastrado. Atualize o cadastro em Pessoas.`;
+    userMessage = `Nenhum e-mail enviado: ${result.skipped} colaboradores pendentes não possuem e-mail cadastrado. Use a planilha ou QR Code.`;
   } else if (result.dispatched === 0 && result.errors > 0) {
     userMessage = `Falha no envio de e-mails: ${result.error || 'Erro desconhecido'}.`;
   } else {
-    userMessage = `Envio concluído: ${result.dispatched} convites enviados por e-mail, ${result.skipped} ignorados (sem e-mail cadastrado), ${result.errors} falhas.`;
+    userMessage = `Envio concluído: ${result.dispatched} convites enviados por e-mail, ${result.skipped} sem e-mail, ${result.errors} falhas.`;
   }
   res.json({ ok: result.dispatched > 0, message: userMessage, ...result });
 });
@@ -352,27 +328,81 @@ router.post('/surveys/:id/reissue', protectedRoute, (req, res) => {
   res.json(result);
 });
 
-router.get('/surveys/:id/invitation-links/export', protectedRoute, (req, res) => {
+router.get('/surveys/:id/distribution-links', protectedRoute, (req, res) => {
+  if (req.account.role === 'viewer') {
+    return fail(res, 403, 'Apenas administradores podem acessar links de convite.');
+  }
+  const baseUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
+  const data = getSurveyInvitationLinks({
+    surveyId: req.params.id,
+    accountId: req.account.id,
+    baseUrl,
+  });
+  if (data.error) return fail(res, data.status, data.message);
+
+  const pending = data.links.filter((l) => !l.used && l.link);
+  res.json({
+    sharedLink: data.sharedLink,
+    totalInvited: data.links.length,
+    pendingCount: pending.length,
+    withEmailCount: pending.filter((l) => Boolean(l.email)).length,
+    links: pending.map((l) => ({
+      id: l.id,
+      name: l.name,
+      groupName: l.groupName,
+      link: l.link,
+    })),
+  });
+});
+
+router.get('/surveys/:id/invitation-links/export', protectedRoute, async (req, res) => {
   if (req.account.role === 'viewer') {
     return fail(res, 403, 'Apenas administradores podem exportar links de convite.');
   }
-  const survey = read('surveys').find(
-    (s) => s.id === req.params.id && s.accountId === req.account.id
-  );
-  if (!survey) return fail(res, 404, 'Pesquisa não encontrada.');
-  const invitations = scoped('invitations', req.account.id).filter(
-    (inv) => inv.surveyId === survey.id
-  );
-  const baseUrl = `${req.protocol}://${req.get('host')}`;
-  const lines = ['Segmento;Link de Acesso Individual;Status'];
-  for (const inv of invitations) {
-    const status = inv.used ? 'Respondido' : 'Pendente';
-    const link = `${baseUrl}/responder/${inv.token}`;
-    lines.push(`"${inv.segmentName || 'Geral'}";"${link}";"${status}"`);
+  const baseUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
+  const data = getSurveyInvitationLinks({
+    surveyId: req.params.id,
+    accountId: req.account.id,
+    baseUrl,
+  });
+  if (data.error) return fail(res, data.status, data.message);
+
+  if (req.query.format === 'csv') {
+    const lines = ['Colaborador;Setor;E-mail;Status;Link Individual'];
+    for (const item of data.links) {
+      const status = item.used ? 'Respondido' : 'Pendente';
+      const link = item.used ? '(já respondido)' : item.link;
+      lines.push(`"${item.name}";"${item.groupName}";"${item.email}";"${status}";"${link}"`);
+    }
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="convites-${data.survey.id}.csv"`);
+    return res.send('\uFEFF' + lines.join('\r\n'));
   }
-  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="convites-${survey.id}.csv"`);
-  res.send('\uFEFF' + lines.join('\r\n'));
+
+  const ExcelJS = require('exceljs');
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Links da Pesquisa');
+  ws.columns = [
+    { header: 'Colaborador', key: 'name', width: 28 },
+    { header: 'Setor / GHE', key: 'groupName', width: 22 },
+    { header: 'E-mail', key: 'email', width: 30 },
+    { header: 'Status', key: 'status', width: 14 },
+    { header: 'Link Individual', key: 'link', width: 58 },
+  ];
+  ws.getRow(1).font = { bold: true };
+  for (const item of data.links) {
+    ws.addRow({
+      name: item.name,
+      groupName: item.groupName,
+      email: item.email || '—',
+      status: item.used ? 'Respondido' : 'Pendente',
+      link: item.used ? '(já respondido)' : item.link,
+    });
+  }
+  const buffer = await wb.xlsx.writeBuffer();
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="convites-${data.survey.id}.xlsx"`);
+  return res.send(Buffer.from(buffer));
 });
 
 router.get('/surveys/:id/participation', protectedRoute, (req, res) => {
@@ -417,6 +447,7 @@ router.post('/surveys/:id/close', protectedRoute, (req, res) => {
     write('surveys', surveys);
   }
   const reports = ensureReports(req.account.id);
+  require('../services/notificationService').dispatchQueuedNotifications().catch(() => {});
   const report = reports.find((r) => r.surveyId === result.survey.id);
   const summary = surveySummary(targetSurvey || result.survey, req.account.id);
   res.json({ ...summary, reportId: report?.id });

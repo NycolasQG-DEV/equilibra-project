@@ -12,6 +12,9 @@ module.exports = function createRouter() {
       req.body,
       reportFor(req.account, req.body.reportId),
     );
+    if (fields.status === "controlled") {
+      throw new DomainError("Um achado não pode iniciar como risco controlado.", 400);
+    }
     const result = repo.transaction(
       req.account,
       "assessment.created",
@@ -43,14 +46,36 @@ module.exports = function createRouter() {
           { ...req.body, reportId: row.reportId, factor: row.factor },
           reportFor(req.account, row.reportId),
         );
+        const linkedActions = data.actions.filter(
+          (action) => action.assessmentId === row.id,
+        );
         if (
-          fields.status !== "evaluated" &&
-          data.actions.some((action) => action.assessmentId === row.id)
-        )
+          !["evaluated", "controlled"].includes(fields.status) &&
+          linkedActions.length > 0
+        ) {
           throw new DomainError(
-            "Avaliação vinculada a ações precisa permanecer avaliada.",
+            "Avaliação vinculada a ações precisa permanecer avaliada ou controlada.",
             409,
           );
+        }
+        if (fields.status === "controlled") {
+          const hasEffectiveEvidence = linkedActions.some(
+            (action) =>
+              action.status === "effective" &&
+              (action.reviewOutcome?.outcome === "improved" ||
+                Boolean(action.review) ||
+                (action.evidence && action.evidence.length > 0)),
+          );
+          const hasOpenMeasures = linkedActions.some((action) =>
+            ["planned", "in_progress", "implemented"].includes(action.status),
+          );
+          if (!hasEffectiveEvidence || hasOpenMeasures) {
+            throw new DomainError(
+              "Para marcar o risco como controlado, conclua uma medida vinculada como eficaz com evidência ou resultado compatível e sem medidas em aberto.",
+              409,
+            );
+          }
+        }
         return repo.update(row, fields, req.body.version);
       }),
     ),

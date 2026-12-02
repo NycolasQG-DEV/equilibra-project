@@ -1565,7 +1565,18 @@
   color: #065F46;
 }
 
+.matrix-cell--baixo,
+.matrix-cell--aceitavel {
+  background-color: #ECFDF5;
+  color: #065F46;
+}
+
 .matrix-cell--medium {
+  background-color: #FFFBEB;
+  color: #92400E;
+}
+
+.matrix-cell--medio {
   background-color: #FFFBEB;
   color: #92400E;
 }

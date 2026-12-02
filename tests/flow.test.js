@@ -25,7 +25,7 @@ test('cadastro, isolamento, ciclos, supressão e convite único', async () => {
     assert.equal((await call('/members')).status, 401);
     const members = [];
     for (let index = 0; index < 5; index++) {
-      const member = await call('/members', 'POST', { name: `Pessoa ${index}`, email: `p${index}@example.test`, phone: `1199999000${index}` }, account.cookie);
+      const member = await call('/members', 'POST', { name: `Pessoa ${index}`, email: `p${index}@example.test` }, account.cookie);
       assert.equal(member.status, 201); members.push(member.body.id);
     }
     assert.equal(fs.readFileSync(path.join(directory, 'members.json'), 'utf8').includes('11999990000'), false);

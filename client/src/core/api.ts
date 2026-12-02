@@ -32,7 +32,12 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     headers.set('X-Organization-Id', activeOrgId);
   }
 
-  const response = await fetch(url, { ...options, headers, credentials: 'include' });
+  let response: Response;
+  try {
+    response = await fetch(url, { ...options, headers, credentials: 'include' });
+  } catch {
+    throw new ApiError('Erro de conexão com o servidor. Verifique se ele está ativo e tente novamente.', 0);
+  }
 
   if (response.status === 204) {
     return {} as T;
@@ -83,7 +88,12 @@ export async function downloadFile(endpoint: string, fallbackName: string): Prom
   const activeOrgId = localStorage.getItem('equilibra_org_id');
   if (activeOrgId) headers.set('X-Organization-Id', activeOrgId);
 
-  const response = await fetch(url, { method: 'GET', headers, credentials: 'include' });
+  let response: Response;
+  try {
+    response = await fetch(url, { method: 'GET', headers, credentials: 'include' });
+  } catch {
+    throw new ApiError('Erro de conexão ao baixar o arquivo. Tente novamente.', 0);
+  }
   if (!response.ok) {
     throw new ApiError(`Erro ao baixar arquivo (HTTP ${response.status})`, response.status);
   }

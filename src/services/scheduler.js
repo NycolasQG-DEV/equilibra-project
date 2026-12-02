@@ -8,11 +8,14 @@ function nextMonth(date, months) {
     .toISOString()
     .slice(0, 10);
 }
-function tick() {
+async function tick() {
   closeExpiredSurveys();
   openScheduledSurveys();
+  const notifications = require('./notificationService');
+  notifications.recoverStuckNotifications();
   const today = require("../domain/dates").today();
   for (const workspace of storage.read("management")) {
+    require('./actionAutomationService').enqueueDueReminders(workspace.id, today);
     for (const schedule of workspace.schedules.filter(
       (row) => row.enabled && row.nextDate <= today,
     )) {
@@ -54,5 +57,6 @@ function tick() {
       );
     }
   }
+  await notifications.dispatchQueuedNotifications();
 }
 module.exports = { tick, nextMonth };

@@ -4,6 +4,7 @@ import './styles/index.css';
 import { Shell } from './components/Shell';
 import { AIPet } from './components/AIPet';
 import { LoadingSpinner } from './components/LoadingSpinner';
+import { TeamManagementPanel } from './components/TeamManagementPanel';
 import { AuthView } from './views/AuthView';
 import { TodayView } from './views/TodayView';
 import { SurveysView } from './views/SurveysView';
@@ -13,12 +14,10 @@ import { ActionsView } from './views/ActionsView';
 import { OrganizationView } from './views/OrganizationView';
 import { CompaniesView } from './views/CompaniesView';
 import { OnboardingView } from './views/OnboardingView';
-import { EvidenceCollectionView } from './views/EvidenceCollectionView';
 import { RiskAssessmentView } from './views/RiskAssessmentView';
 import { RespondView } from './views/RespondView';
 import { LandingView } from './views/LandingView';
 import MethodologyView from './views/MethodologyView';
-import { BillingView } from './views/BillingView';
 import { get, post, del } from './core/api';
 import type { Survey, Account } from '../../types';
 
@@ -29,14 +28,13 @@ export type Route =
   | 'resultados'
   | 'acoes'
   | 'organizacao'
-  | 'planos'
   | 'configuracoes'
   | 'onboarding'
-  | 'evidencias'
   | 'riscos'
   | 'responder';
 
 interface AppUser {
+  id: string;
   name: string;
   email: string;
   companyName: string;
@@ -47,7 +45,7 @@ interface AppUser {
 /**
  * Extrai a rota e possíveis parâmetros da URL do navegador.
  */
-function parseUrlRoute(): { route: Route; token?: string; targetId?: string } {
+function parseUrlRoute(): { route: Route; token?: string; targetId?: string; invitationToken?: string } {
   const pathname = window.location.pathname;
 
   // 1. Rota pública de resposta (/responder/:token ou /respond/:token)
@@ -58,6 +56,7 @@ function parseUrlRoute(): { route: Route; token?: string; targetId?: string } {
 
   // 2. Parâmetro de query ?token=...
   const urlParams = new URLSearchParams(window.location.search);
+  const invitationToken = urlParams.get('invite') || undefined;
   const queryToken = urlParams.get('token');
   if (queryToken && pathname.includes('respond')) {
     return { route: 'responder', token: queryToken };
@@ -65,6 +64,7 @@ function parseUrlRoute(): { route: Route; token?: string; targetId?: string } {
 
   // 3. Rotas administrativas principais
   const clean = pathname.replace(/^\/+/, '').split('/')[0].toLowerCase();
+  if (clean === 'evidencias') return { route: 'riscos' };
   const validRoutes: Route[] = [
     'hoje',
     'empresas',
@@ -72,10 +72,8 @@ function parseUrlRoute(): { route: Route; token?: string; targetId?: string } {
     'resultados',
     'acoes',
     'organizacao',
-    'planos',
     'configuracoes',
     'onboarding',
-    'evidencias',
     'riscos',
   ];
 
@@ -84,7 +82,7 @@ function parseUrlRoute(): { route: Route; token?: string; targetId?: string } {
     return { route: clean as Route, targetId };
   }
 
-  return { route: 'hoje' };
+  return { route: 'hoje', invitationToken };
 }
 
 const App: React.FC = () => {
@@ -94,7 +92,8 @@ const App: React.FC = () => {
   const [selectedReportId, setSelectedReportId] = useState<string | undefined>(initialUrl.targetId);
 
   const [user, setUser] = useState<AppUser | null>(null);
-  const [unauthScreen, setUnauthScreen] = useState<'landing' | 'login' | 'register'>('landing');
+  const [notificationCounts, setNotificationCounts] = useState<Partial<Record<'pesquisas' | 'resultados' | 'riscos', number>>>({});
+  const [unauthScreen, setUnauthScreen] = useState<'landing' | 'login' | 'register'>(() => initialUrl.invitationToken ? 'register' : 'landing');
   const [organizations, setOrganizations] = useState<Array<{ id: string; name: string; cnpj?: string }>>([]);
   const [activeOrgId, setActiveOrgId] = useState<string>(() => localStorage.getItem('equilibra_org_id') || '');
   const [authLoading, setAuthLoading] = useState(initialUrl.route !== 'responder');
@@ -104,8 +103,12 @@ const App: React.FC = () => {
   const [hasEnteredPanel, setHasEnteredPanel] = useState(
     () => !['empresas', 'onboarding', 'responder'].includes(initialUrl.route),
   );
-  const [settingsTab, setSettingsTab] = useState<'account' | 'billing'>(
-    () => (new URLSearchParams(window.location.search).get('tab') === 'billing' || initialUrl.route === 'planos' ? 'billing' : 'account'),
+  const [settingsTab, setSettingsTab] = useState<'account' | 'team'>(
+    () => {
+      const tab = new URLSearchParams(window.location.search).get('tab');
+      if (tab === 'team') return 'team';
+      return 'account';
+    },
   );
   const [surveyGuardToast, setSurveyGuardToast] = useState<string | null>(null);
   const [surveysLoading, setSurveysLoading] = useState(true);
@@ -136,8 +139,8 @@ const App: React.FC = () => {
       const parsed = parseUrlRoute();
       const tabParam = new URLSearchParams(window.location.search).get('tab');
       setRoute(parsed.route);
-      if (parsed.route === 'planos' || (parsed.route === 'configuracoes' && tabParam === 'billing')) {
-        setSettingsTab('billing');
+      if (parsed.route === 'configuracoes' && tabParam === 'team') {
+        setSettingsTab('team');
       } else if (parsed.route === 'configuracoes') {
         setSettingsTab('account');
       }
@@ -157,18 +160,12 @@ const App: React.FC = () => {
   // ───── 2. Navegador SPA com atualização real de URL ─────
   const navigateTo = useCallback((newRoute: string, targetId?: string) => {
     const r = newRoute.split('/')[0] as Route;
-    if (r === 'planos') {
-      setRoute('configuracoes');
-      setSettingsTab('billing');
-    } else {
-      if (r === 'configuracoes') setSettingsTab('account');
-      setRoute(r);
-    }
+    if (r === 'configuracoes') setSettingsTab('account');
+    setRoute(r);
     setSelectedReportId(targetId);
 
-    const effectiveRoute = r === 'planos' ? 'configuracoes' : newRoute;
-    const query = r === 'planos' ? '?tab=billing' : targetId ? `?id=${targetId}` : '';
-    const path = `/${effectiveRoute}${query}`;
+    const query = targetId ? `?id=${encodeURIComponent(targetId)}` : '';
+    const path = `/${newRoute}${query}`;
     if (window.location.pathname + window.location.search !== path) {
       window.history.pushState(null, '', path);
     }
@@ -234,6 +231,48 @@ const App: React.FC = () => {
     loadSurveys();
   }, [loadSurveys]);
 
+  useEffect(() => {
+    const category = ['pesquisas', 'resultados', 'riscos'].includes(route) ? route : null;
+    if (!category || !user || !hasEnteredPanel) return;
+    let cancelled = false;
+    const markViewed = category === 'resultados'
+      ? post('/management/inbox/read', { category }).then(() => post('/management/inbox/read', { category: 'riscos' }))
+      : category === 'pesquisas'
+        ? post('/management/inbox/read', { category })
+        : Promise.resolve();
+    markViewed
+      .then(() => get<{ counts?: typeof notificationCounts }>('/management/inbox'))
+      .then((data) => { if (!cancelled) setNotificationCounts(data?.counts || {}); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [route, activeOrgId, surveys, user?.id, hasEnteredPanel]);
+
+  useEffect(() => {
+    if (!user || !hasEnteredPanel || ['pesquisas', 'resultados', 'riscos'].includes(route)) return;
+    let cancelled = false;
+    get<{ counts?: typeof notificationCounts }>('/management/inbox')
+      .then((data) => { if (!cancelled) setNotificationCounts(data?.counts || {}); })
+      .catch(() => { if (!cancelled) setNotificationCounts({}); });
+    return () => { cancelled = true; };
+  }, [activeOrgId, surveys, user?.id, hasEnteredPanel, route]);
+
+  useEffect(() => {
+    if (!user || !hasEnteredPanel) return;
+    let cancelled = false;
+    const refresh = () => {
+      get<{ counts?: typeof notificationCounts }>('/management/inbox')
+        .then((data) => { if (!cancelled) setNotificationCounts(data?.counts || {}); })
+        .catch(() => {});
+    };
+    const interval = window.setInterval(refresh, 60_000);
+    window.addEventListener('focus', refresh);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [activeOrgId, user?.id, hasEnteredPanel]);
+
   const handleSelectCompany = useCallback((orgId: string) => {
     localStorage.setItem('equilibra_org_id', orgId);
     setActiveOrgId(orgId);
@@ -254,23 +293,32 @@ const App: React.FC = () => {
         const account = await get<Account & { company?: string; companyName?: string; avatarUrl?: string | null }>('/auth/me');
         if (account && account.id) {
           setUser({
+            id: account.id,
             name: account.name,
             email: account.email,
             companyName: account.companyName || (account as any).company || 'Equilibra',
             role: account.role,
             avatarUrl: account.avatarUrl || null,
           });
-          await Promise.all([loadSurveys(), loadOrganizations()]);
-
-          try {
-            const hasOnboarding = (account as any).onboardingContext || sessionStorage.getItem('equilibra_onboarding_skipped') === 'true';
-            if (!hasOnboarding) {
-              setNeedsOnboarding(true);
-            } else if (window.location.pathname === '/' || window.location.pathname === '') {
-              navigateTo('empresas');
+          if (account.role === 'action_responsible') {
+            setSurveysLoading(false);
+            setHasEnteredPanel(true);
+            if (!['hoje', 'acoes', 'configuracoes'].includes(route)) {
+              navigateTo('acoes');
             }
-          } catch {
-            // Ignora
+          } else {
+            await Promise.all([loadSurveys(), loadOrganizations()]);
+            const isInvitedMember = Boolean(account.role && account.role !== 'owner');
+            try {
+              const hasOnboarding = isInvitedMember || (account as any).onboardingContext || sessionStorage.getItem('equilibra_onboarding_skipped') === 'true';
+              if (!hasOnboarding) {
+                setNeedsOnboarding(true);
+              } else if (window.location.pathname === '/' || window.location.pathname === '') {
+                navigateTo(isInvitedMember ? 'hoje' : 'empresas');
+              }
+            } catch {
+              // Ignora
+            }
           }
         }
       } catch {
@@ -287,6 +335,7 @@ const App: React.FC = () => {
   const handleLogin = useCallback(
     async (account: Account & { token?: string; company?: string; companyName?: string; avatarUrl?: string | null }) => {
       setUser({
+        id: account.id,
         name: account.name,
         email: account.email,
         companyName: (account as any).company || (account as any).companyName || 'Equilibra',
@@ -294,22 +343,34 @@ const App: React.FC = () => {
         avatarUrl: account.avatarUrl || null,
       });
 
-      await loadOrganizations();
-
-      try {
-        const hasOnboarding = (account as any).onboardingContext || sessionStorage.getItem('equilibra_onboarding_skipped') === 'true';
-        if (!hasOnboarding) {
-          setNeedsOnboarding(true);
-          navigateTo('onboarding');
-          return;
-        }
-      } catch {
-        // Ignora
+      if (account.role === 'action_responsible') {
+        setSurveysLoading(false);
+        setHasEnteredPanel(true);
+        navigateTo('acoes');
+        return;
       }
 
-      navigateTo('empresas');
+      await loadOrganizations();
+      await loadSurveys();
+
+      const isInvitedMember = Boolean(account.role && account.role !== 'owner');
+      if (!isInvitedMember) {
+        try {
+          const hasOnboarding = (account as any).onboardingContext || sessionStorage.getItem('equilibra_onboarding_skipped') === 'true';
+          if (!hasOnboarding) {
+            setNeedsOnboarding(true);
+            navigateTo('onboarding');
+            return;
+          }
+        } catch {
+          // Ignora
+        }
+      }
+
+      setHasEnteredPanel(true);
+      navigateTo(isInvitedMember ? 'hoje' : 'empresas');
     },
-    [navigateTo, loadOrganizations],
+    [navigateTo, loadOrganizations, loadSurveys],
   );
 
   // ───── 6. Handler de Logout ─────
@@ -320,6 +381,7 @@ const App: React.FC = () => {
       // Ignora falha de rede
     }
     setUser(null);
+    setNotificationCounts({});
     setSurveys([]);
     setNeedsOnboarding(false);
     navigateTo('hoje');
@@ -339,10 +401,10 @@ const App: React.FC = () => {
   );
 
   // ───── 8. Handler de Nova Pesquisa criada ─────
-  const handleSurveyCreated = useCallback(() => {
+  const handleSurveyCreated = useCallback((surveyId: string) => {
     setSurveyModalOpen(false);
     loadSurveys();
-    navigateTo('pesquisas');
+    navigateTo('pesquisas', surveyId);
   }, [loadSurveys, navigateTo]);
 
   // ───── Renderização da Rota Pública de Resposta ─────
@@ -417,15 +479,29 @@ const App: React.FC = () => {
   }
 
   // ───── Visualizações Administrativas no Shell ─────
+  const roleLabel =
+    user.role === 'owner' || !user.role
+      ? 'Administrador'
+      : user.role === 'editor'
+        ? 'RH / SST'
+        : user.role === 'action_responsible'
+          ? 'Responsável por medida'
+          : 'Consulta';
+
   const renderView = () => {
+    if (user.role === 'action_responsible' && !['hoje', 'acoes', 'configuracoes'].includes(route)) {
+      return <ActionsView onOpenRisk={() => navigateTo('acoes')} role={user.role} />;
+    }
+
     switch (route) {
       case 'hoje':
         return (
           <TodayView
             user={user}
             onNavigate={(r) => navigateTo(r)}
+            onOpenRisk={(id) => navigateTo('riscos', id)}
             onOpenNewSurvey={handleOpenNewSurvey}
-            onOpenNewAction={() => navigateTo('acoes')}
+            onOpenNewAction={() => navigateTo(user.role === 'action_responsible' ? 'acoes' : 'riscos')}
           />
         );
 
@@ -435,6 +511,7 @@ const App: React.FC = () => {
             surveys={surveys}
             isLoading={surveysLoading}
             selectedSurveyId={selectedReportId}
+            role={user.role}
             onBackToList={() => navigateTo('pesquisas')}
             onSurveysChanged={loadSurveys}
             onCreateNew={handleOpenNewSurvey}
@@ -448,20 +525,21 @@ const App: React.FC = () => {
         return (
           <ResultsView
             selectedReportId={selectedReportId}
-            onNavigateToActions={() => navigateTo('acoes')}
+            role={user.role}
             onNavigateToSurveys={() => navigateTo('pesquisas')}
+            onOpenRisk={(id, reportId, factorKey) => navigateTo('riscos', reportId && factorKey ? `novo:${reportId}:${factorKey}` : id)}
           />
         );
 
       case 'acoes':
-        return <ActionsView />;
+        return <ActionsView onOpenRisk={(id) => navigateTo('riscos', id)} role={user.role} />;
 
       case 'organizacao':
-        return <OrganizationView />;
+        return <OrganizationView role={user.role} />;
 
-      case 'planos':
       case 'configuracoes':
-        const activeSettingsTab = route === 'planos' ? 'billing' : settingsTab;
+        const isOwner = !user.role || user.role === 'owner';
+        const activeSettingsTab = settingsTab === 'team' && isOwner ? 'team' : 'account';
         return (
           <div className="page-container space-y-6">
             <div className="max-w-4xl mx-auto space-y-6">
@@ -469,7 +547,9 @@ const App: React.FC = () => {
                 <div>
                   <h1 className="page-title">Configurações do Workspace</h1>
                   <p className="page-subtitle">
-                    Dados da empresa, assinatura e preferências da conta.
+                    {isOwner
+                      ? 'Dados da empresa, equipe e lembretes.'
+                      : 'Dados da sua conta e preferências.'}
                   </p>
                 </div>
               </div>
@@ -482,28 +562,29 @@ const App: React.FC = () => {
                   className={`filter-tab ${activeSettingsTab === 'account' ? 'active' : ''}`}
                   onClick={() => {
                     setSettingsTab('account');
-                    if (route === 'planos') setRoute('configuracoes');
                     window.history.pushState(null, '', '/configuracoes');
                   }}
                 >
                   <i className="fa-solid fa-sliders mr-1.5" aria-hidden="true" /> Conta &amp; Workspace
                 </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeSettingsTab === 'billing'}
-                  className={`filter-tab ${activeSettingsTab === 'billing' ? 'active' : ''}`}
-                  onClick={() => {
-                    setSettingsTab('billing');
-                    window.history.pushState(null, '', '/configuracoes?tab=billing');
-                  }}
-                >
-                  <i className="fa-solid fa-credit-card mr-1.5" aria-hidden="true" /> Planos &amp; Assinatura
-                </button>
+                {isOwner && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeSettingsTab === 'team'}
+                    className={`filter-tab ${activeSettingsTab === 'team' ? 'active' : ''}`}
+                    onClick={() => {
+                      setSettingsTab('team');
+                      window.history.pushState(null, '', '/configuracoes?tab=team');
+                    }}
+                  >
+                    <i className="fa-solid fa-users mr-1.5" aria-hidden="true" /> Equipe &amp; Lembretes
+                  </button>
+                )}
               </div>
 
-              {activeSettingsTab === 'billing' ? (
-                <BillingView />
+              {activeSettingsTab === 'team' && isOwner ? (
+                <TeamManagementPanel />
               ) : (
               <div className="w-full">
               {/* Perfil da Empresa e Conta */}
@@ -595,19 +676,21 @@ const App: React.FC = () => {
                   </div>
                   <div className="flex justify-between py-1">
                     <span className="color-text-muted">Perfil de Permissão:</span>
-                    <span className="badge badge-neutral text-[10px]">{user.role || 'Administrador / SST'}</span>
+                    <span className="badge badge-neutral text-[10px]">{roleLabel}</span>
                   </div>
                 </div>
 
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm w-full"
-                    onClick={() => navigateTo('onboarding')}
-                  >
-                    <i className="fa-solid fa-sliders mr-1" aria-hidden="true" /> Atualizar Contexto & CNAE
-                  </button>
-                </div>
+                {(!user.role || user.role === 'owner' || user.role === 'editor') && (
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm w-full"
+                      onClick={() => navigateTo('onboarding')}
+                    >
+                      <i className="fa-solid fa-sliders mr-1" aria-hidden="true" /> Atualizar Contexto & CNAE
+                    </button>
+                  </div>
+                )}
               </div>
 
               </div>
@@ -616,19 +699,26 @@ const App: React.FC = () => {
           </div>
         );
 
-      case 'evidencias':
-        return <EvidenceCollectionView />;
-
       case 'riscos':
-        return <RiskAssessmentView />;
+        return (
+          <RiskAssessmentView
+            selectedRiskId={selectedReportId}
+            pendingSignalCount={notificationCounts.riscos || 0}
+            onNavigateToActions={() => navigateTo('acoes')}
+            onNavigateToResults={(reportId) => navigateTo('resultados', reportId)}
+            onClearSelection={() => navigateTo('riscos')}
+            role={user.role}
+          />
+        );
 
       default:
         return (
           <TodayView
             user={user}
             onNavigate={(r) => navigateTo(r)}
+            onOpenRisk={(id) => navigateTo('riscos', id)}
             onOpenNewSurvey={handleOpenNewSurvey}
-            onOpenNewAction={() => navigateTo('acoes')}
+            onOpenNewAction={() => navigateTo(user.role === 'action_responsible' ? 'acoes' : 'riscos')}
           />
         );
     }
@@ -672,7 +762,8 @@ const App: React.FC = () => {
       )}
 
       <Shell
-        currentRoute={route === 'planos' ? 'configuracoes' : route}
+        currentRoute={route}
+        notificationCounts={notificationCounts}
         user={user}
         organizations={organizations}
         activeOrgId={activeOrgId}
@@ -695,6 +786,7 @@ const App: React.FC = () => {
       {/* Equi — Assistente flutuante (apenas dentro do painel, fora de responder) */}
       <AIPet
         currentRoute={route}
+        userId={user.id}
         companyName={user?.companyName}
         onNavigate={(r) => navigateTo(r)}
       />

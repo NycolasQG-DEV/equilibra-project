@@ -5,7 +5,7 @@ import path from 'node:path';
 export default defineConfig({
   plugins: [react()],
   root: 'client',
-  publicDir: false,
+  publicDir: 'public',
   build: {
     outDir: '../dist/client',
     emptyOutDir: true,
@@ -16,7 +16,6 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': 'http://localhost:3000',
-      '/whatsapp': 'http://localhost:3000',
       '/responder': 'http://localhost:3000',
     },
   },

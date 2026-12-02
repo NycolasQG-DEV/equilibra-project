@@ -1,13 +1,6 @@
 const express = require('express');
 const { read, write, writeMany } = require('../config/equilibraStorage');
-const { encryptPhone, decryptPhone } = require('../config/identityCrypto');
-const {
-  createTemplate,
-  parseImport,
-  validateImport,
-  validPhone,
-  phoneKey,
-} = require('../services/memberImport');
+const { createTemplate, parseImport, validateImport } = require('../services/memberImport');
 const {
   id,
   clean,
@@ -33,7 +26,6 @@ router.post('/members/sync', protectedRoute, (req, res) => {
   for (const row of incoming.slice(0, 500)) {
     const name = clean(row.name, 120);
     const addr = row.email ? email(row.email) : '';
-    const phone = row.phone ? clean(row.phone, 22) : '';
     const registration = clean(row.registration, 50);
     if (!name && !addr) {
       skipped++;
@@ -51,7 +43,6 @@ router.post('/members/sync', protectedRoute, (req, res) => {
     if (existing) {
       if (name) existing.name = name;
       if (addr) existing.email = addr;
-      if (phone && validPhone(phone)) existing.phone = encryptPhone(phone);
       if (registration) existing.registration = registration;
       existing.updatedAt = new Date().toISOString();
       updated++;
@@ -61,7 +52,6 @@ router.post('/members/sync', protectedRoute, (req, res) => {
         accountId: req.account.id,
         name,
         email: addr,
-        phone: phone && validPhone(phone) ? encryptPhone(phone) : '',
         registration,
         createdAt: new Date().toISOString(),
       });
@@ -88,26 +78,11 @@ router.get('/members', protectedRoute, (req, res) => {
 router.post('/members', protectedRoute, (req, res) => {
   const name = clean(req.body.name, 120);
   const address = req.body.email ? email(req.body.email) : '';
-  const phone = req.body.phone ? clean(req.body.phone, 22) : '';
   if (!name && !address) return fail(res, 400, 'Informe ao menos o nome ou e-mail da pessoa.');
   if (address && !validEmail(address)) return fail(res, 400, 'Informe um e-mail válido.');
-  if (phone && !validPhone(phone)) {
-    return fail(res, 400, 'Informe um telefone válido com DDD (ex: 11987654321).');
-  }
   const members = read('members');
   if (address && members.some((item) => item.accountId === req.account.id && item.email === address)) {
     return fail(res, 409, 'Pessoa já cadastrada com este e-mail.');
-  }
-  if (
-    phone &&
-    members.some(
-      (item) =>
-        item.accountId === req.account.id &&
-        decryptPhone(item.phone) &&
-        phoneKey(decryptPhone(item.phone)) === phoneKey(phone)
-    )
-  ) {
-    return fail(res, 409, 'Pessoa já cadastrada com este telefone.');
   }
   const registration = clean(req.body.registration, 50);
   const member = {
@@ -115,7 +90,8 @@ router.post('/members', protectedRoute, (req, res) => {
     accountId: req.account.id,
     name,
     email: address,
-    phone: encryptPhone(phone),
+    role: clean(req.body.role, 120),
+    department: clean(req.body.department, 120),
     registration,
     createdAt: new Date().toISOString(),
   };
@@ -147,9 +123,12 @@ router.put('/members/:id', protectedRoute, (req, res) => {
     (item) => item.id === req.params.id && item.accountId === req.account.id
   );
   if (!member) return fail(res, 404, 'Pessoa não encontrada.');
-  const name = clean(req.body.name, 120);
-  const address = req.body.email ? email(req.body.email) : '';
-  const phone = req.body.phone ? clean(req.body.phone, 25) : '';
+  const name = Object.prototype.hasOwnProperty.call(req.body, 'name')
+    ? clean(req.body.name, 120)
+    : member.name;
+  const address = Object.prototype.hasOwnProperty.call(req.body, 'email')
+    ? (req.body.email ? email(req.body.email) : '')
+    : member.email;
   if (!name && !address) return fail(res, 400, 'Informe ao menos o nome ou e-mail da pessoa.');
   if (address && !validEmail(address)) return fail(res, 400, 'Informe um e-mail válido.');
   if (
@@ -161,33 +140,11 @@ router.put('/members/:id', protectedRoute, (req, res) => {
     return fail(res, 409, 'E-mail já cadastrado.');
   }
 
-  let updatedPhone = member.phone;
-  if (phone) {
-    const currentDecrypted = decryptPhone(member.phone);
-    if (
-      phone !== currentDecrypted &&
-      (!currentDecrypted || phoneKey(phone) !== phoneKey(currentDecrypted))
-    ) {
-      if (!validPhone(phone)) {
-        return fail(res, 400, 'Informe um telefone válido com DDD (ex: 11987654321).');
-      }
-      if (
-        members.some(
-          (item) =>
-            item.id !== member.id &&
-            item.accountId === req.account.id &&
-            decryptPhone(item.phone) &&
-            phoneKey(decryptPhone(item.phone)) === phoneKey(phone)
-        )
-      ) {
-        return fail(res, 409, 'Telefone já cadastrado.');
-      }
-      updatedPhone = encryptPhone(phone);
-    }
-  }
-
   const registration = clean(req.body.registration, 50);
-  Object.assign(member, { name, email: address, phone: updatedPhone, registration });
+  Object.assign(member, { name, email: address, updatedAt: new Date().toISOString() });
+  if (Object.prototype.hasOwnProperty.call(req.body, 'role')) member.role = clean(req.body.role, 120);
+  if (Object.prototype.hasOwnProperty.call(req.body, 'department')) member.department = clean(req.body.department, 120);
+  if (Object.prototype.hasOwnProperty.call(req.body, 'registration')) member.registration = registration;
   write('members', members);
 
   if (Array.isArray(req.body.groupIds)) {
@@ -291,24 +248,6 @@ router.post('/members/import', protectedRoute, async (req, res) => {
   const accountId = req.account.id;
   const members = read('members');
   const groups = read('groups');
-  try {
-    const limits = require('../services/entitlementService');
-    limits.limit(accountId, 'members', review.valid);
-    const existingNames = new Set(
-      groups
-        .filter((row) => row.accountId === accountId)
-        .map((row) => row.name.toLocaleLowerCase('pt-BR'))
-    );
-    const addedNames = new Set(
-      review.rows
-        .map((row) => row.group.toLocaleLowerCase('pt-BR'))
-        .filter((name) => name !== 'geral' && !existingNames.has(name))
-    );
-    limits.limit(accountId, 'groups', addedNames.size);
-  } catch (error) {
-    return fail(res, error.status || 400, error.message);
-  }
-
   let groupsCreated = 0;
   for (const row of review.rows) {
     const member = {
@@ -316,7 +255,6 @@ router.post('/members/import', protectedRoute, async (req, res) => {
       accountId,
       name: row.name,
       email: row.email,
-      phone: encryptPhone(row.phone),
       createdAt: new Date().toISOString(),
     };
     members.push(member);
