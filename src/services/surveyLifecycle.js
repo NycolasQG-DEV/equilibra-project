@@ -136,9 +136,7 @@ function openSurvey({ surveyId, accountId, baseUrl = '', channel = null }) {
   });
 
   // Opção padrão do Equilibra (Web): envia convites por e-mail para quem tem e-mail cadastrado
-  const dispatchPromise = survey.devCycleSimulation && process.env.NODE_ENV === 'development'
-    ? Promise.resolve({ dispatched: 0, skipped: links.length, errors: 0 })
-    : dispatchSurveyViaEmail(survey, links).then((result) => {
+  const dispatchPromise = dispatchSurveyViaEmail(survey, links).then((result) => {
     if (result.dispatched > 0 || result.skipped > 0 || result.errors > 0) {
       console.log(`[EMAIL-LIFECYCLE] Ciclo aberto: ${result.dispatched} e-mails enviados, ${result.skipped} sem e-mail cadastrado, ${result.errors} falhas.`);
     }
@@ -306,7 +304,7 @@ function extendSurvey({ surveyId, accountId, newEndsAt, reason = '' }) {
  * Encerra a pesquisa.
  * Antes do prazo, exige meta atingida e elegibilidade de publicação.
  */
-function closeSurvey({ surveyId, accountId, earlyCloseEligible = false, allowDevelopmentEarlyClose = false, reason = '' }) {
+function closeSurvey({ surveyId, accountId, earlyCloseEligible = false }) {
   const surveys = storage.read('surveys');
   const survey = surveys.find((s) => s.id === surveyId && s.accountId === accountId);
   if (!survey) return { error: 'not_found', status: 404, message: 'Pesquisa não encontrada.' };
@@ -320,7 +318,7 @@ function closeSurvey({ surveyId, accountId, earlyCloseEligible = false, allowDev
   const isExpired = Number.isFinite(new Date(survey.endsAt).getTime()) && new Date(survey.endsAt).getTime() <= Date.now();
 
   const meetsParticipationTarget = responses.length >= minRequired;
-  if (!isExpired && !allowDevelopmentEarlyClose && (!meetsParticipationTarget || !earlyCloseEligible)) {
+  if (!isExpired && (!meetsParticipationTarget || !earlyCloseEligible)) {
     return {
       error: 'early_close_not_allowed',
       status: 409,
@@ -336,11 +334,6 @@ function closeSurvey({ surveyId, accountId, earlyCloseEligible = false, allowDev
   survey.status = 'closed';
   survey.closedAt = new Date().toISOString();
   survey.responseCount = responses.length;
-
-  if (!meetsParticipationTarget && !isExpired && allowDevelopmentEarlyClose) {
-    survey.closedEarly = true;
-    survey.earlyCloseReason = reason.trim() || 'Encerramento antecipado em ambiente de desenvolvimento';
-  }
 
   storage.write('surveys', surveys);
 

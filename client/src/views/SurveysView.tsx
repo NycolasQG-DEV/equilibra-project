@@ -100,7 +100,6 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
   const [detailActionBusy, setDetailActionBusy] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailFeedback, setDetailFeedback] = useState<string | null>(null);
-  const [clockNow, setClockNow] = useState(Date.now());
   const [participation, setParticipation] = useState<{
     invited?: number;
     answered?: number;
@@ -113,20 +112,6 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
   const selectedSurvey = selectedSurveyId
     ? surveys.find((s) => s.id === selectedSurveyId) || null
     : null;
-  const nextDevCycle = selectedSurvey
-    ? surveys.find((survey) => survey.devParentSurveyId === selectedSurvey.id && survey.status !== 'closed') || null
-    : null;
-  const isDevCycleScheduled = Boolean(selectedSurvey?.status === 'draft' && selectedSurvey.devCycleSimulation && selectedSurvey.startsAt);
-
-  useEffect(() => {
-    if (!isDevCycleScheduled) return;
-    const clock = window.setInterval(() => setClockNow(Date.now()), 1000);
-    const refresh = window.setInterval(() => { void onSurveysChanged?.(); }, 5000);
-    return () => {
-      window.clearInterval(clock);
-      window.clearInterval(refresh);
-    };
-  }, [isDevCycleScheduled, selectedSurvey?.id, onSurveysChanged]);
 
   useEffect(() => {
     setDetailError(null);
@@ -179,20 +164,15 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
     }
   };
 
-  const handleCloseCollection = async (survey: Survey, advanceCycle = false) => {
+  const handleCloseCollection = async (survey: Survey) => {
     try {
       setDetailActionBusy(true);
       setDetailError(null);
-      const result = await post<any>(advanceCycle
-        ? `/surveys/${survey.id}/dev/advance-cycle`
-        : `/surveys/${survey.id}/close`, {});
-      setDetailFeedback(advanceCycle
-        ? `Ciclo encerrado. O próximo começa em 1 minuto${result?.reportId ? ' e o resultado já foi processado.' : '.'}`
-        : result?.result?.length
-          ? 'Coleta encerrada. Resultados coletivos publicados.'
-          : 'Coleta encerrada. Os resultados foram protegidos pelas regras de privacidade.');
+      const result = await post<any>(`/surveys/${survey.id}/close`, {});
+      setDetailFeedback(result?.result?.length
+        ? 'Coleta encerrada. Resultados coletivos publicados.'
+        : 'Coleta encerrada. Os resultados foram protegidos pelas regras de privacidade.');
       if (onSurveysChanged) await onSurveysChanged();
-      if (advanceCycle && result?.next?.id) onOpenSurvey(result.next.id);
     } catch (err: any) {
       setDetailError(err?.message || 'Não foi possível encerrar a coleta.');
     } finally {
@@ -312,7 +292,7 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
               </p>
             </div>
             <span className={`badge ${selectedSurvey.status === 'open' ? 'badge-success' : selectedSurvey.status === 'closed' ? 'badge-neutral' : 'badge-warning'}`}>
-              {selectedSurvey.status === 'open' ? 'Coleta Ativa' : selectedSurvey.status === 'closed' ? 'Encerrada' : selectedSurvey.devCycleSimulation ? 'Agendada' : 'Rascunho'}
+              {selectedSurvey.status === 'open' ? 'Coleta Ativa' : selectedSurvey.status === 'closed' ? 'Encerrada' : 'Rascunho'}
             </span>
           </div>
         </div>
@@ -329,25 +309,8 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
             <span>{detailFeedback}</span>
           </div>
         )}
-        {isDevCycleScheduled && (
-          <div className="rounded-xl border border-primary/20 bg-primary-subtle/30 p-4" role="status" aria-live="polite">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <span className="badge badge-primary text-[10px]">PRÓXIMO CICLO</span>
-                <h2 className="text-sm font-semibold color-text-primary mt-2 mb-1">A coleta começa automaticamente</h2>
-                <p className="text-xs color-text-secondary m-0">Mesmo instrumento e grupo do ciclo anterior.</p>
-              </div>
-              <strong className="text-lg font-semibold text-primary tabular-nums">
-                {(() => {
-                  const seconds = Math.max(0, Math.ceil((new Date(selectedSurvey!.startsAt!).getTime() - clockNow) / 1000));
-                  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
-                })()}
-              </strong>
-            </div>
-          </div>
-        )}
         <div className="card p-6 bg-surface border border-border space-y-5" data-tour="survey-actions-area">
-          {selectedSurvey.status === 'draft' && !isDevCycleScheduled && (
+          {selectedSurvey.status === 'draft' && (
             <>
               <div>
                 <h2 className="text-sm font-semibold color-text-primary m-0">Pronta para iniciar</h2>
@@ -412,15 +375,6 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
                     </button>
                   </div>
                 </div>
-                {import.meta.env.DEV && !isViewer && (
-                  <div className="rounded-xl border border-dashed border-primary/30 bg-surface-subtle p-4 space-y-2">
-                    <div className="flex items-center gap-2"><span className="badge badge-neutral text-[10px]">DEV</span><strong className="text-xs color-text-primary">Avanço de ciclo</strong></div>
-                    <p className="text-xs color-text-secondary m-0">Encerra esta coleta, processa o resultado e agenda outra igual para começar em 1 minuto.</p>
-                    <button type="button" className="btn btn-secondary btn-sm" disabled={detailActionBusy} onClick={() => handleCloseCollection(selectedSurvey, true)}>
-                      <i className="fa-solid fa-forward-step mr-1.5" aria-hidden="true" />Encerrar e agendar próximo ciclo
-                    </button>
-                  </div>
-                )}
               </>
             )
           )}
@@ -440,14 +394,6 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
               >
                 <i className="fa-solid fa-chart-column mr-1.5" aria-hidden="true" /> Ver Diagnóstico →
               </button>
-              {import.meta.env.DEV && !isViewer && !nextDevCycle && (
-                <button type="button" className="btn btn-secondary btn-sm" disabled={detailActionBusy} onClick={() => handleCloseCollection(selectedSurvey, true)}>
-                  <i className="fa-solid fa-forward-step mr-1.5" aria-hidden="true" />Próximo ciclo em 1 min
-                </button>
-              )}
-              {import.meta.env.DEV && nextDevCycle && (
-                <p className="text-xs color-text-secondary m-0">Próximo ciclo agendado para {new Date(nextDevCycle.startsAt || '').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}.</p>
-              )}
             </div>
           )}
           {selectedSurvey.status === 'draft' && !isViewer && (
@@ -546,7 +492,7 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
                   <span className={`badge ${survey.status === 'open' ? 'badge-success' : survey.status === 'closed' ? 'badge-neutral' : 'badge-warning'}`}>
                     {survey.status === 'open' && 'Coleta Ativa'}
                     {survey.status === 'closed' && 'Encerrada'}
-                    {survey.status === 'draft' && (survey.devCycleSimulation ? 'Inicia em breve' : 'Agendada / Rascunho')}
+                    {survey.status === 'draft' && 'Agendada / Rascunho'}
                   </span>
                   <span className="text-xs color-text-muted flex items-center gap-1">
                     <i className="fa-solid fa-globe color-primary" aria-hidden="true" />
@@ -591,15 +537,9 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
                     <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" /> Acompanhar
                   </button>
                 ) : (
-                  survey.devCycleSimulation ? (
-                    <button type="button" className="btn btn-secondary btn-sm flex-1" onClick={() => onOpenSurvey(survey.id)}>
-                      <i className="fa-regular fa-clock" aria-hidden="true" /> Aguardando início automático
-                    </button>
-                  ) : (
-                    <button type="button" className="btn btn-primary btn-sm flex-1" onClick={() => onOpenSurvey(survey.id)}>
-                      <i className="fa-solid fa-play" aria-hidden="true" /> {isViewer ? 'Visualizar' : 'Iniciar Coleta'}
-                    </button>
-                  )
+                  <button type="button" className="btn btn-primary btn-sm flex-1" onClick={() => onOpenSurvey(survey.id)}>
+                    <i className="fa-solid fa-play" aria-hidden="true" /> {isViewer ? 'Visualizar' : 'Iniciar Coleta'}
+                  </button>
                 )}
 
                 {!isViewer && (

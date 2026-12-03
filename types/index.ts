@@ -66,11 +66,6 @@ export interface Survey {
   participationTarget?: number;
   canCloseEarly?: boolean;
   closeEarlyReason?: string | null;
-  devCycleSimulation?: boolean;
-  devCycleSeriesId?: string;
-  devCycleIndex?: number;
-  devParentSurveyId?: string;
-  devNextSurveyId?: string;
 }
 
 export interface SurveyResponse {
