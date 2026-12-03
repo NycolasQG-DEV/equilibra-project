@@ -1,9 +1,8 @@
 /* ==========================================================================
-   Equilibra Design System — Components (High-End SaaS Craft & Polish)
-   Inspirado no visual de elite Linear, Raycast e Stripe
+   Equilibra Design System — Components
    ========================================================================== */
 
-/* ── Buttons (Linear & Stripe Style Craft) ── */
+/* ── Buttons ── */
 .btn {
   display: inline-flex;
   align-items: center;

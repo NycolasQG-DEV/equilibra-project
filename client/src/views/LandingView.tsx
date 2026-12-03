@@ -1,177 +1,158 @@
 import React, { useState } from 'react';
 import { LegalModal } from '../components/LegalModal';
 import { BrandMark } from '../components/BrandMark';
+import '../styles/landing.css';
 
 interface LandingViewProps {
   onGoToAuth: (mode: 'login' | 'register') => void;
 }
+
+const cycleSteps = [
+  {
+    title: 'Escute em ciclos',
+    description: 'Organize pesquisas por grupo e acompanhe a participação durante cada coleta.',
+    icon: 'fa-comments',
+  },
+  {
+    title: 'Encontre o que pede atenção',
+    description: 'O sistema analisa os resultados coletivos e destaca fatores relevantes para a equipe.',
+    icon: 'fa-chart-simple',
+  },
+  {
+    title: 'Receba caminhos de ação',
+    description: 'Veja medidas relacionadas aos sinais e aprove, ajuste ou descarte cada sugestão.',
+    icon: 'fa-list-check',
+  },
+  {
+    title: 'Confira o que mudou',
+    description: 'Compare ciclos compatíveis e acompanhe fatores que melhoraram ou seguem em atenção.',
+    icon: 'fa-arrows-rotate',
+  },
+];
 
 export const LandingView: React.FC<LandingViewProps> = ({ onGoToAuth }) => {
   const [legalModal, setLegalModal] = useState<{ open: boolean; tab: 'terms' | 'privacy' }>({
     open: false,
     tab: 'terms',
   });
-  return (
-    <div className="min-h-screen bg-surface-subtle color-text-primary flex flex-col">
-      {/* Header */}
-      <header className="bg-surface border-b border-border sticky top-0 z-20">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <BrandMark size={36} />
-            <div>
-              <span className="font-bold text-base tracking-tight block leading-none">Equilibra</span>
-              <span className="text-[11px] color-text-muted">SST & Riscos Psicossociais</span>
-            </div>
-          </div>
 
-          <nav className="hidden md:flex items-center gap-6 text-xs font-medium color-text-secondary">
-            <a href="#como-funciona" className="hover:color-text-primary no-underline">Como funciona</a>
-            <a href="#recursos" className="hover:color-text-primary no-underline">Recursos NR-1</a>
+  return (
+    <div className="landing-page">
+      <header className="landing-header">
+        <div className="landing-header-inner">
+          <a className="landing-brand" href="#inicio" aria-label="Equilibra, início">
+            <BrandMark size={38} />
+            <span className="landing-brand-copy">
+              <strong>Equilibra</strong>
+              <small>Escuta e prevenção no trabalho</small>
+            </span>
+          </a>
+
+          <nav className="landing-nav" aria-label="Navegação principal">
+            <a href="#ciclo">Como funciona</a>
+            <a href="#privacidade">Privacidade</a>
+            <a href="/metodologia">Metodologia</a>
           </nav>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm font-medium"
-              onClick={() => onGoToAuth('login')}
-            >
-              Entrar
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm font-semibold"
-              onClick={() => onGoToAuth('register')}
-            >
-              Criar Conta
+          <div className="landing-header-actions">
+            <button type="button" className="landing-login" onClick={() => onGoToAuth('login')}>Entrar</button>
+            <button type="button" className="btn btn-primary landing-signup" onClick={() => onGoToAuth('register')}>
+              Criar conta <i className="fa-solid fa-arrow-right" aria-hidden="true" />
             </button>
           </div>
         </div>
       </header>
 
-      {/* Hero */}
-      <section className="bg-surface border-b border-border py-16 px-6">
-        <div className="max-w-5xl mx-auto text-center space-y-6">
-          <span className="badge badge-primary text-xs px-3 py-1">
-            NR-1 • Riscos Psicossociais no PGR • Multi-Empresa
-          </span>
-          <h1 className="text-3xl md:text-5xl font-bold tracking-tight color-text-primary leading-tight max-w-3xl mx-auto m-0">
-            O braço direito do profissional de SST na coleta e devolutiva da NR-1.
-          </h1>
-          <p className="text-base md:text-lg color-text-secondary max-w-2xl mx-auto leading-relaxed">
-            Gerencie múltiplas empresas clientes, aplique questionários HSE-IT com anonimato garantido,
-            gere hipóteses e planos de ação 5W2H com IA e exporte o dossiê pronto para o PGR.
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <button
-              type="button"
-              className="btn btn-primary btn-lg font-semibold"
-              onClick={() => onGoToAuth('register')}
-            >
-              <i className="fa-solid fa-rocket mr-2" aria-hidden="true" />
-              Começar Agora
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-lg font-medium"
-              onClick={() => onGoToAuth('login')}
-            >
-              Já tenho conta
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {/* Como funciona */}
-      <section id="como-funciona" className="py-14 px-6">
-        <div className="max-w-6xl mx-auto space-y-8">
-          <div className="text-center space-y-2">
-            <h2 className="text-2xl font-bold m-0">Fluxo simples, do cadastro ao dossiê PGR</h2>
-            <p className="text-sm color-text-secondary m-0">Sem planilhas soltas e sem risco de exposição individual.</p>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
-            {[
-              { step: '01', icon: 'fa-building-user', title: 'Empresas & GHEs', desc: 'Cadastre os CNPJs clientes, cargos, setores e o Responsável Técnico (CREA/CRM/CRP).' },
-              { step: '02', icon: 'fa-paper-plane', title: 'Coleta Anônima', desc: 'Dispare links únicos por e-mail ou copie para envio rápido. Quórum mínimo de 5 respostas.' },
-              { step: '03', icon: 'fa-wand-magic-sparkles', title: 'IA + Matriz 5×5', desc: 'A IA estrutura hipóteses técnicas e medidas 5W2H para você revisar e aprovar.' },
-              { step: '04', icon: 'fa-file-pdf', title: 'Dossiê PGR', desc: 'Exporte PDF auditável com hash SHA-256, GHEs, matriz de risco e assinatura do RT.' },
-            ].map((item) => (
-              <div key={item.step} className="card p-5 bg-surface border border-border space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-                    <i className={`fa-solid ${item.icon}`} aria-hidden="true" />
-                  </span>
-                  <span className="text-xs font-bold color-text-muted">{item.step}</span>
-                </div>
-                <h3 className="font-semibold text-base m-0">{item.title}</h3>
-                <p className="text-xs color-text-secondary leading-relaxed m-0">{item.desc}</p>
+      <main id="inicio">
+        <section className="landing-hero">
+          <div className="landing-hero-inner">
+            <div className="landing-hero-copy">
+              <span className="landing-kicker"><span /> Escuta ativa para RH e SST</span>
+              <h1>Escute sua equipe.<br /><em>Saiba onde agir.</em></h1>
+              <p className="landing-hero-lead">
+                O Equilibra transforma pesquisas em ciclos em sinais claros: destaca fatores psicossociais que pedem atenção, sugere ações ligadas aos resultados e acompanha a evolução no próximo ciclo.
+              </p>
+              <div className="landing-hero-actions">
+                <button type="button" className="btn btn-primary landing-cta" onClick={() => onGoToAuth('register')}>
+                  Quero ouvir minha equipe <i className="fa-solid fa-arrow-right" aria-hidden="true" />
+                </button>
+                <a className="landing-text-link" href="#ciclo">Ver como funciona <i className="fa-solid fa-arrow-down" aria-hidden="true" /></a>
               </div>
+              <p className="landing-hero-note">Resultados coletivos. Ações revisáveis. Evolução entre ciclos.</p>
+            </div>
+
+          </div>
+        </section>
+
+        <section className="landing-cycle-section" id="ciclo">
+          <div className="landing-section-heading">
+            <span className="landing-section-label">O DEPOIS DA PESQUISA</span>
+            <h2>Descobrir o problema é só metade do trabalho.</h2>
+            <p>O Equilibra reduz o retrabalho entre coleta e ação. Resultados, sinais, recomendações e acompanhamento ficam ligados ao mesmo ciclo.</p>
+          </div>
+          <div className="landing-cycle-steps">
+            {cycleSteps.map((step, index) => (
+              <article className="landing-cycle-step" key={step.title}>
+                <div className="landing-step-track">
+                  <span className="landing-step-icon"><i className={`fa-solid ${step.icon}`} aria-hidden="true" /></span>
+                  {index < cycleSteps.length - 1 && <span className="landing-step-connector" aria-hidden="true" />}
+                </div>
+                <h3>{step.title}</h3>
+                <p>{step.description}</p>
+              </article>
             ))}
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Recursos */}
-      <section id="recursos" className="py-14 px-6 bg-surface border-y border-border">
-        <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="space-y-2">
-            <h3 className="font-semibold text-base m-0 flex items-center gap-2">
-              <i className="fa-solid fa-shield-halved text-success" aria-hidden="true" />
-              Sigilo e LGPD por padrão
-            </h3>
-            <p className="text-xs color-text-secondary leading-relaxed m-0">
-              Nenhuma resposta individual é exibida. Subgrupos com menos de 5 respostas ou sobreposição quase idêntica são suprimidos automaticamente.
-            </p>
+        <section className="landing-continuity-section">
+          <div className="landing-continuity-inner">
+            <div className="landing-continuity-copy">
+              <span className="landing-section-label">ACOMPANHE A EVOLUÇÃO</span>
+              <h2>Saiba se a situação melhorou no próximo ciclo.</h2>
+              <p>Quando as pesquisas são comparáveis, o Equilibra verifica os fatores identificados antes. Se melhoraram, atualiza o sinal; se deixaram de aparecer, retira o risco do acompanhamento. Você não precisa refazer essa leitura manualmente.</p>
+              <a href="#privacidade" className="landing-inline-link">Entenda como os dados são tratados <i className="fa-solid fa-arrow-right" aria-hidden="true" /></a>
+            </div>
+            <div className="landing-comparison" aria-label="Exemplo ilustrativo de comparação entre ciclos">
+              <div className="landing-comparison-head"><span>LEITURA ENTRE CICLOS</span><span>EXEMPLO</span></div>
+              <div className="landing-comparison-cycle"><span className="landing-cycle-marker">A</span><div><strong>Ciclo anterior</strong><small>Resultado consolidado</small></div><i className="fa-solid fa-check" aria-hidden="true" /></div>
+              <div className="landing-comparison-connector" aria-hidden="true" />
+              <div className="landing-comparison-cycle"><span className="landing-cycle-marker is-latest">B</span><div><strong>Novo ciclo</strong><small>Comparação disponível se compatível</small></div><i className="fa-solid fa-chart-line" aria-hidden="true" /></div>
+              <div className="landing-comparison-result"><i className="fa-solid fa-arrow-trend-down" aria-hidden="true" /><span><strong>Fator melhorou</strong><small>O sinal é atualizado no acompanhamento.</small></span></div>
+              <p>Ilustração. A comparação depende da compatibilidade e das regras de privacidade.</p>
+            </div>
           </div>
-          <div className="space-y-2">
-            <h3 className="font-semibold text-base m-0 flex items-center gap-2">
-              <i className="fa-solid fa-clipboard-check text-primary" aria-hidden="true" />
-              Método e fontes abertos
-            </h3>
-            <p className="text-xs color-text-secondary leading-relaxed m-0">
-              Consulte origem, licença, evidências e limites dos roteiros e do indicador HSE. Questionários apoiam a avaliação técnica; não certificam conformidade.
-            </p>
-            <a href="/metodologia" className="text-xs text-primary underline">Ver metodologia e permissões</a>
-          </div>
-          <div className="space-y-2">
-            <h3 className="font-semibold text-base m-0 flex items-center gap-2">
-              <i className="fa-solid fa-layer-group text-warning" aria-hidden="true" />
-              Painel Multi-Empresa
-            </h3>
-            <p className="text-xs color-text-secondary leading-relaxed m-0">
-              Troque de empresa cliente em 1 clique no menu lateral, mantendo dados, GHEs, pesquisas e relatórios 100% isolados por CNPJ.
-            </p>
-          </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Footer */}
-      <footer className="bg-surface border-t border-border py-6 px-6 text-center text-xs color-text-muted space-y-2">
-        <p className="m-0">
-          Equilibra — Plataforma de Apoio à Gestão de Riscos Psicossociais (NR-1 / NR-17).
-        </p>
-        <div className="flex items-center justify-center gap-4">
-          <a href="/metodologia" className="underline color-text-secondary hover:color-text-primary">Metodologia e fontes</a>
-          <button
-            type="button"
-            className="underline bg-transparent border-0 p-0 cursor-pointer color-text-secondary hover:color-text-primary text-xs"
-            onClick={() => setLegalModal({ open: true, tab: 'terms' })}
-          >
-            Termos de Uso
-          </button>
-          <button
-            type="button"
-            className="underline bg-transparent border-0 p-0 cursor-pointer color-text-secondary hover:color-text-primary text-xs"
-            onClick={() => setLegalModal({ open: true, tab: 'privacy' })}
-          >
-            Política de Privacidade (LGPD)
-          </button>
+        <section className="landing-trust-section" id="privacidade">
+          <div className="landing-trust-heading">
+            <span className="landing-section-label">CONFIANÇA PARA AGIR</span>
+            <h2>Mais clareza para RH e SST. Decisões no seu controle.</h2>
+          </div>
+          <div className="landing-trust-list">
+            <article><span className="landing-trust-icon"><i className="fa-solid fa-user-shield" aria-hidden="true" /></span><div><h3>Resultados coletivos</h3><p>Respostas individuais não aparecem nos relatórios. Resultados só são exibidos quando atendem aos critérios de privacidade.</p></div></article>
+            <article><span className="landing-trust-icon"><i className="fa-solid fa-scale-balanced" aria-hidden="true" /></span><div><h3>Método consultável</h3><p>Conheça os instrumentos, as regras de análise, as permissões e os limites das interpretações.</p><a href="/metodologia">Ver metodologia e fontes <i className="fa-solid fa-arrow-right" aria-hidden="true" /></a></div></article>
+            <article><span className="landing-trust-icon"><i className="fa-solid fa-people-arrows-left-right" aria-hidden="true" /></span><div><h3>Decisão com a equipe</h3><p>O sistema sugere prioridades e ações. RH e SST podem revisar, adaptar ou descartar cada recomendação.</p></div></article>
+          </div>
+          <p className="landing-scope-note">A plataforma apoia o acompanhamento de riscos psicossociais. Não emite laudo, diagnóstico clínico ou certificação automática de conformidade.</p>
+        </section>
+
+        <section className="landing-final-cta">
+          <div><span className="landing-section-label">EQUILIBRA</span><h2>Comece pelo próximo ciclo.</h2><p>Organize a escuta e mantenha cada etapa ligada ao que veio antes.</p></div>
+          <button type="button" className="landing-final-button" onClick={() => onGoToAuth('register')}>Criar conta <i className="fa-solid fa-arrow-right" aria-hidden="true" /></button>
+        </section>
+      </main>
+
+      <footer className="landing-footer">
+        <a className="landing-brand landing-footer-brand" href="#inicio" aria-label="Equilibra, voltar ao início"><BrandMark size={30} /><span className="landing-brand-copy"><strong>Equilibra</strong><small>Escuta e prevenção no trabalho</small></span></a>
+        <p>Plataforma de apoio à gestão de riscos psicossociais.</p>
+        <div className="landing-footer-links">
+          <a href="/metodologia">Metodologia</a>
+          <button type="button" onClick={() => setLegalModal({ open: true, tab: 'terms' })}>Termos de uso</button>
+          <button type="button" onClick={() => setLegalModal({ open: true, tab: 'privacy' })}>Privacidade</button>
         </div>
       </footer>
-      <LegalModal
-        isOpen={legalModal.open}
-        initialTab={legalModal.tab}
-        onClose={() => setLegalModal((prev) => ({ ...prev, open: false }))}
-      />
+
+      <LegalModal isOpen={legalModal.open} initialTab={legalModal.tab} onClose={() => setLegalModal((prev) => ({ ...prev, open: false }))} />
     </div>
   );
 };
