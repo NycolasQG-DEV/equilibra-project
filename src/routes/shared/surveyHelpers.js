@@ -1,8 +1,8 @@
 const { read, write } = require('../../config/equilibraStorage');
 const { aggregate } = require('../../domain/analysis');
 const { surveyInstrument } = require('../../domain/instruments');
-const { buildCycleReport } = require('../../domain/reporting');
-const { closeExpiredSurveys, openScheduledSurveys } = require('../../services/surveyLifecycle');
+const { closeExpiredSurveys, closeCompletedSurveys, openScheduledSurveys } = require('../../services/surveyLifecycle');
+const { ensureReports } = require('../../services/reportLifecycleService');
 const { MIN_RESULTS, scoped } = require('./authContext');
 
 function publishableAggregate(survey, responses) {
@@ -51,7 +51,16 @@ function surveySummary(survey, accountId) {
   const isExpired =
     Number.isFinite(new Date(survey.endsAt).getTime()) &&
     new Date(survey.endsAt).getTime() <= Date.now();
-  const canClose = responseCount >= pct70 || isExpired;
+  const meetsTarget = responseCount >= pct70 && pct70 > 0;
+  const publicationEligible = meetsTarget && Boolean(publishableAggregate(survey, responses));
+  const canCloseEarly = survey.status === 'open' && !isExpired && publicationEligible;
+  const closeEarlyReason = canCloseEarly
+    ? null
+    : !meetsTarget
+      ? `Disponível ao atingir 70% de participação (${pct70} respostas).`
+      : !publicationEligible
+        ? 'A amostra ainda não atende aos critérios de publicação e sigilo.'
+        : null;
   const savedReport = scoped('reports', accountId).find((row) => row.surveyId === survey.id);
   const result =
     survey.status === 'closed'
@@ -76,7 +85,9 @@ function surveySummary(survey, accountId) {
     responseCount,
     participationRate,
     participationTarget: target,
-    canClose,
+    canClose: canCloseEarly || isExpired,
+    canCloseEarly,
+    closeEarlyReason,
     pct70,
     isExpired,
     result,
@@ -84,49 +95,17 @@ function surveySummary(survey, accountId) {
   };
 }
 
-function ensureReports(accountId) {
-  const reports = read('reports');
-  let changed = false;
-  const accountSurveys = scoped('surveys', accountId);
-  const closedSurveys = accountSurveys.filter((s) => s.status === 'closed');
-  for (const survey of closedSurveys) {
-    const existing = reports.find((item) => item.surveyId === survey.id);
-    if (!existing) {
-      const instrument = surveyInstrument(survey);
-      const responses = scoped('responses', accountId).filter(
-        (item) => item.surveyId === survey.id
-      );
-      const previousReports = reports.filter(
-        (item) => item.accountId === accountId && item.surveyId !== survey.id
-      );
-      const previousSurveys = accountSurveys.filter((item) => item.id !== survey.id);
-      const report = buildCycleReport({
-        survey,
-        instrument,
-        responses,
-        previousReports,
-        previousSurveys,
-        minResults: MIN_RESULTS,
-      });
-      reports.push(report);
-      changed = true;
-    }
-  }
-  if (changed) write('reports', reports);
-  const published = reports
-    .filter((item) => item.accountId === accountId)
-    .sort((a, b) => b.closedAt.localeCompare(a.closedAt));
-  const followup = require('../../services/actionAutomationService');
-  followup.recordMeasurementAttempts(accountId, published);
-  followup.processPublishedReports(accountId, published);
-  return published;
-}
-
 function closeExpired(accountId, req = null) {
-  const check = closeExpiredSurveys(accountId);
-  if (check.changed) ensureReports(accountId);
+  const expired = closeExpiredSurveys(accountId);
+  const completed = closeCompletedSurveys(accountId);
+  // Repair missing reports too, including cycles already closed by scheduler.
+  ensureReports(accountId);
   const baseUrl = req ? `${req.protocol}://${req.get('host')}` : '';
   openScheduledSurveys(accountId, baseUrl);
+  return {
+    changed: expired.changed || completed.changed,
+    closedIds: [...expired.closedIds, ...completed.closedIds],
+  };
 }
 
 module.exports = {

@@ -68,6 +68,7 @@ function recommendationsForReport(report) {
       factorKey,
       factorLabel: item.factorLabel || item.fatorLabel || factor.label || factorKey,
       score,
+      level: factor.level,
       kind: "operational_signal",
       basis: "Faixa operacional interna, não ponto de corte validado. Confirme no contexto do trabalho.",
       reason: `${factor.level === "atencao" ? "Faixa de atenção" : "Faixa de cuidado"} indicada pela regra deste modelo (média ${score.toFixed(2)}). É um alerta de triagem, não uma decisão final de risco.`,

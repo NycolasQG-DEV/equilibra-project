@@ -54,6 +54,7 @@ function createRouter(protectedRoute) {
     res.status(204).end();
   });
   router.get("/workspace", (req, res) => {
+    require('../services/reportLifecycleService').ensureReports(req.account.id);
     const data = repo.get(req.account.id);
     const assignedOnly = req.account.role === "action_responsible";
     const allAccounts = storage.read("accounts");
@@ -73,6 +74,8 @@ function createRouter(protectedRoute) {
     const today = require("../domain/dates").today();
     const terminal = ["effective", "ineffective", "cancelled"];
     const account = allAccounts.find((a) => a.id === req.account.id);
+    const actorId = req.account.userId || req.account.id;
+    const readKeys = new Set((data.inboxRead || []).filter((item) => item.userId === actorId).map((item) => item.key));
     const automation = require("../services/actionAutomationService");
     const visibleNotifications = (data.notifications || [])
       .filter((n) => (assignedOnly ? n.userId === req.account.userId : true))
@@ -80,6 +83,10 @@ function createRouter(protectedRoute) {
       .reverse();
     res.json({
       assessments: assignedOnly ? data.assessments.filter((row) => visibleAssessmentIds.has(row.id)).map((row) => ({ id: row.id, title: row.title, factor: row.factor, groupExposed: row.groupExposed, hazard: row.hazard, consequence: row.consequence, context: row.context, status: row.status })) : data.assessments,
+      riskSignals: assignedOnly ? [] : (data.riskSignals || []).filter((row) => row.status === 'pending').map((row) => ({
+        ...row,
+        isNew: !readKeys.has(`risk:${row.reportId}:${row.factorKey}`),
+      })).sort((a, b) => b.urgencyRank - a.urgencyRank || String(a.createdAt).localeCompare(String(b.createdAt))),
       actions: visibleActions,
       schedules: assignedOnly ? [] : data.schedules,
       audit: assignedOnly ? [] : data.audit.slice(-100).reverse(),
@@ -111,6 +118,7 @@ function createRouter(protectedRoute) {
   });
   router.get("/inbox", (req, res) => {
     require("./shared/surveyHelpers").closeExpired(req.account.id, req);
+    require('../services/reportLifecycleService').ensureReports(req.account.id);
     const data = repo.get(req.account.id);
     const actorId = req.account.userId || req.account.id;
     const seen = new Set((data.inboxRead || [])
@@ -124,7 +132,8 @@ function createRouter(protectedRoute) {
       .filter((item) => item.accountId === req.account.id && item.published)
       .sort((a, b) => String(b.closedAt || b.generatedAt).localeCompare(String(a.closedAt || a.generatedAt)))
       .slice(0, 10);
-    const recommendationService = require("../services/recommendationService");
+    const signals = (data.riskSignals || []).filter((signal) => signal.status === 'pending');
+    const riskEvents = (data.inboxEvents || []).filter((event) => event.category === 'riscos');
     const items = [
       ...surveys.map((survey) => ({
         key: `survey:${survey.id}`,
@@ -142,21 +151,22 @@ function createRouter(protectedRoute) {
         targetId: report.id,
         createdAt: report.closedAt || report.generatedAt,
       })),
-      ...reports.flatMap((report) => {
-        const decided = new Set((data.recommendations || [])
-          .filter((item) => item.reportId === report.id)
-          .map((item) => item.factorKey));
-        return recommendationService.recommendationsForReport(report)
-          .filter((item) => !decided.has(item.factorKey))
-          .map((item) => ({
-            key: `risk:${report.id}:${item.factorKey}`,
-            category: "riscos",
-            title: "Novo sinal para revisar",
-            message: item.factorLabel,
-            targetId: report.id,
-            createdAt: report.closedAt || report.generatedAt,
-          }));
-      }),
+      ...signals.map((signal) => ({
+        key: `risk:${signal.reportId}:${signal.factorKey}`,
+        category: "riscos",
+        title: "Novo sinal para revisar",
+        message: signal.factorLabel,
+        targetId: signal.reportId,
+        createdAt: signal.createdAt,
+      })),
+      ...riskEvents.map((event) => ({
+        key: event.key,
+        category: 'riscos',
+        title: event.title,
+        message: event.message,
+        targetId: event.targetId,
+        createdAt: event.createdAt,
+      })),
     ].filter((item) => !seen.has(item.key));
     res.json({
       counts: {
@@ -177,13 +187,24 @@ function createRouter(protectedRoute) {
       .map((item) => item.key));
     const surveys = storage.read("surveys").filter((item) => item.accountId === req.account.id && item.status === "closed" && item.closedAt);
     const reports = storage.read("reports").filter((item) => item.accountId === req.account.id && item.published);
-    const recommendationService = require("../services/recommendationService");
-    const keys = category === "pesquisas"
+    const availableKeys = category === "pesquisas"
       ? surveys.map((item) => `survey:${item.id}`)
       : category === "resultados"
         ? reports.map((item) => `report:${item.id}`)
-        : reports.flatMap((report) => recommendationService.recommendationsForReport(report)
-          .map((item) => `risk:${report.id}:${item.factorKey}`));
+        : [
+          ...(data.riskSignals || []).filter((item) => item.status === 'pending').map((item) => `risk:${item.reportId}:${item.factorKey}`),
+          ...(data.inboxEvents || []).filter((item) => item.category === 'riscos').map((item) => item.key),
+        ];
+    const requestedKeys = Array.isArray(req.body.keys) ? req.body.keys.filter((key) => typeof key === 'string') : null;
+    const riskId = typeof req.body.riskId === 'string' ? req.body.riskId : null;
+    const relatedEventKeys = category === 'riscos' && riskId
+      ? (data.inboxEvents || []).filter((item) => item.category === 'riscos' && item.targetId === riskId).map((item) => item.key)
+      : [];
+    const keys = riskId
+      ? availableKeys.filter((key) => relatedEventKeys.includes(key))
+      : requestedKeys
+        ? availableKeys.filter((key) => requestedKeys.includes(key))
+        : availableKeys;
     const unreadKeys = keys.filter((key) => !seen.has(key));
     if (unreadKeys.length) {
       repo.transaction(req.account, "inbox.read", (workspace) => {

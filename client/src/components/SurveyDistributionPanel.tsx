@@ -26,8 +26,9 @@ interface SurveyDistributionPanelProps {
   rate: number;
   detailLoading: boolean;
   detailActionBusy: boolean;
+  canCloseEarly: boolean;
+  closeEarlyReason?: string | null;
   onDispatchEmail: () => void;
-  onCloseCollection: () => void;
   onFeedback: (msg: string) => void;
   onError: (msg: string) => void;
 }
@@ -59,8 +60,9 @@ export const SurveyDistributionPanel: React.FC<SurveyDistributionPanelProps> = (
   rate,
   detailLoading,
   detailActionBusy,
+  canCloseEarly,
+  closeEarlyReason,
   onDispatchEmail,
-  onCloseCollection,
   onFeedback,
   onError,
 }) => {
@@ -465,16 +467,9 @@ export const SurveyDistributionPanel: React.FC<SurveyDistributionPanelProps> = (
         )}
       </div>
 
-      {/* Encerramento */}
-      <div className="flex justify-end pt-2 border-t border-border">
-        <button
-          type="button"
-          className="btn btn-warning btn-sm"
-          disabled={detailActionBusy}
-          onClick={onCloseCollection}
-        >
-          <i className="fa-solid fa-flag-checkered mr-1.5" aria-hidden="true" /> Encerrar coleta
-        </button>
+      <div className="survey-close-readiness" role="status">
+        <i className={`fa-solid ${canCloseEarly ? 'fa-circle-check text-success' : 'fa-clock color-text-muted'}`} aria-hidden="true" />
+        <span>{canCloseEarly ? 'A coleta pode ser encerrada antecipadamente.' : closeEarlyReason || 'A coleta segue até atingir os critérios de encerramento.'}</span>
       </div>
     </div>
   );

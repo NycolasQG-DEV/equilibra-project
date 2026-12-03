@@ -1,5 +1,6 @@
 const path = require('node:path');
 const fs = require('node:fs');
+if (process.env.NODE_ENV == null && process.execArgv.includes('--watch')) process.env.NODE_ENV = 'development';
 if (process.env.NODE_ENV !== 'test' && fs.existsSync(path.join(__dirname, '..', '.env'))) process.loadEnvFile(path.join(__dirname, '..', '.env'));
 if (require.main === module) require('./config/writerLock').acquire();
 const express = require('express');
@@ -103,6 +104,9 @@ if (require.main === module) {
     console.log(`Equilibra: http://localhost:${port}`);
     const run = () => { Promise.resolve(scheduler.tick()).catch((error) => console.error('Agendador indisponÃ­vel:', error.name)); };
     run(); setInterval(run, 60000).unref();
+    if (process.env.NODE_ENV === 'development') {
+      setInterval(() => scheduler.tickScheduledSurveys(), 1000).unref();
+    }
   });
 }
 }

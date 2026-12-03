@@ -16,30 +16,34 @@ Confirmado pelo usuário em 21/10/2026: a experiência deve priorizar a equipe i
 
 Organizar a escuta das condições de trabalho e transformar dados coletivos em investigação, decisões, medidas de prevenção e acompanhamento. O produto deve tornar o trabalho do RH compreensível e executável, mantendo contexto entre pesquisa, resultado, avaliação e ação.
 
-## Positioning
+## Posicionamento
 
-Direção confirmada pelo usuário: o RH será o operador, e a IA assumirá o apoio especializado restante, baseada em métodos e algoritmos validados por um responsável. A capacidade desejada combina operação pelo RH e assistência especializada da IA ao longo do processo.
+Equilibra é um MVP para RH/SST acompanhar condições coletivas de trabalho em ciclos. Automatiza coleta, consolidação, comparação compatível e geração de sinais e recomendações. O usuário decide se adota ou descarta uma recomendação; medidas aprovadas seguem para execução e acompanhamento.
 
-Essa direção é um objetivo do produto, não uma afirmação de que já existe modelo treinado, método integralmente validado ou autonomia técnica comprovada na implementação atual. O escopo exato das decisões automáticas e da confirmação pelo RH permanece aberto.
+A IA é apoio contextual, não um modelo treinado ou validado como especialista. Ela pode adaptar explicações e sugestões aos dados agregados, ao instrumento e ao contexto da organização. Regras de negócio controlam publicação, compatibilidade de ciclos e processamento dos sinais.
 
 ## Operating Context
 
 - Aplicação web administrativa, utilizada em desktop e também acessível no celular.
 - Participação dos trabalhadores pelo navegador, por link de pesquisa. Coleta por WhatsApp ficou fora desta etapa.
 - Pessoas podem pertencer a grupos; os ciclos têm público, período, instrumento e encerramento.
-- Resultados coletivos orientam o registro de achados e as avaliações. Ações têm responsável, prazo, critério, evidências e revisão de eficácia.
+- Ao encerrar o ciclo por prazo ou conclusão das respostas previstas, a plataforma consolida o resultado e procura um ciclo anterior compatível.
+- Resultados coletivos geram sinais e recomendações automaticamente. A pessoa gestora pode adotar, ajustar ou descartar cada recomendação.
+- Medidas têm responsável, prazo, critério de acompanhamento, registro de execução e revisão entre ciclos.
 - Histórico, documentos e metodologia precisam acompanhar o processo. A experiência deve explicar o próximo passo e preservar o contexto do ciclo.
-- O cenário atual de execução é local. Hospedagem pública, credenciais e confirmação de integrações externas são questões distintas de uma interface funcional.
+- O produto opera localmente em desenvolvimento e usa o Supabase configurado no servidor para persistência em produção. Cada integração externa depende das credenciais correspondentes.
 
 ## Capabilities and Constraints
 
-### Implementado
+### Escopo atual do MVP
 
-- Backend Express, frontend HTML/CSS/JavaScript, persistência JSON com fronteiras de repositório e serviços. A manutenção em JSON foi uma decisão explícita desta etapa.
-- Pessoas, importação de planilha, grupos, pesquisas web, resultados, comparação compatível, avaliações, planos de ação, evidências, revisão e histórico.
-- Catálogo com nove modelos próprios exploratórios e uma versão portuguesa publicada do HSE, além de referências de instrumentos ainda não habilitados.
-- Chart.js para gráficos e Font Awesome para ícones, conforme solicitação do usuário.
-- Adaptador de IA com Groq configurável e estrutura para substituição futura do provedor. Assistência atual baseada em dados agregados e revisão humana nos fluxos implementados.
+- Interface React, TypeScript, Vite; API Node.js e Express.
+- Persistência local para desenvolvimento e adaptador Supabase para operação configurada no servidor.
+- Cadastro e importação de pessoas, grupos, ciclos de pesquisa web, relatórios coletivos, recomendações, riscos, medidas, evidências e histórico.
+- Encerramento automático quando o prazo vence ou todas as respostas previstas chegam. O processamento publica o relatório elegível, registra sinais, atualiza medidas comparáveis e cria notificações.
+- Comparação visual entre ciclos somente quando instrumento, versão e público passam pelas regras de compatibilidade e privacidade. Para o HSE, comparação mostra variação descritiva das médias; não cria faixa de risco.
+- A pessoa gestora aprova, ajusta ou descarta recomendações. O sistema prepara prioridade e próximo passo quando os dados sustentam essa leitura; sinais comparativos permanecem identificados como comparativos.
+- IA contextual opcional por variável de ambiente. O texto gerado fica salvo por ciclo e fator; integrações ausentes usam regras de fallback.
 
 ### Compromissos que devem ser preservados
 
@@ -52,27 +56,27 @@ Essa direção é um objetivo do produto, não uma afirmação de que já existe
 
 ### Decisões abertas
 
-- Responsável e protocolo específico de validação dos métodos e algoritmos da futura IA especializada.
-- Abrangência da autonomia da IA, decisões que exigem confirmação e responsabilidades de cada participante do processo.
-- Métricas de sucesso operacional e resultados de pilotos com equipes reais.
-- Habilitação dos demais instrumentos: versão, direitos, pontuação e adequação ao contexto.
+- Validação psicométrica dos questionários autorais antes de habilitar coleta com alegações de validade.
+- Revisão profissional dos critérios, recomendações e responsabilidades antes de uso como parte formal de AEP/PGR.
+- Verificação ponta a ponta do ciclo automático em homologação com Supabase, incluindo notificações, comparação, atualização/encerramento dos sinais e exclusão em cascata.
+- Backup e restauração comprovados, além de limites operacionais do adaptador atual antes de escalar ou executar múltiplas instâncias.
+- Métricas de sucesso e evidência de piloto com equipes reais.
 
 ## Brand Commitments
 
 Equilibra é o nome do produto. A comunicação do produto é em português brasileiro. O usuário exige clareza, localização coerente das funcionalidades, ausência de redundâncias e funcionamento integrado. A orientação estética futura será definida em etapa própria; o init não fixa uma nova paleta, tipografia ou composição.
 
-## Evidence on Hand
+## Evidências e limites
 
-- Código do produto em `src/` e `public/`.
-- Suíte de domínio e integração em `tests/`; verificações de interface sintéticas em `output/playwright/`.
-- Fontes e limites dos instrumentos em `SURVEY_METHODOLOGY.md`.
-- Organização dos fluxos em `docs/UX_REDESIGN.md`; diagnóstico e plano em `docs/UX_AUDIT_PLAN.md`.
-- Não foi apresentada evidência de treinamento especializado de IA, certificação do produto ou validade científica dos nove modelos próprios. Testes de software não substituem essas evidências.
+- Implementação em `src/` e `client/src/`; regras de instrumentos e interpretação em `SURVEY_METHODOLOGY.md` e `QECT_VALIDATION_PROTOCOL.md`.
+- Os roteiros autorais ainda não têm validação psicométrica demonstrada. A versão portuguesa do HSE não é apresentada como adaptação validada no Brasil.
+- Não há evidência de treinamento especializado da IA ou certificação do produto. Testes de software não demonstram validade metodológica.
+- A comparação entre ciclos é descritiva e só aparece quando as regras de instrumento, versão, público e sigilo permitem.
 
 ## Product Principles
 
-1. Orientar o RH pela tarefa e pelo próximo passo, preservando o contexto do ciclo.
-2. Explicar o que é dado, interpretação e decisão; distinguir resultado atual de capacidade planejada.
-3. Tratar a IA como parte explícita do processo, com métodos, limites e responsabilidades documentados antes de afirmar validação.
+1. Automatizar o ciclo; pedir intervenção apenas quando uma decisão de gestão for necessária.
+2. Mostrar a evolução anterior assim que o resultado atual ficar pronto, quando houver comparação válida.
+3. Distinguir dado agregado, variação descritiva, sinal preventivo e avaliação técnica.
 4. Preservar privacidade coletiva, rastreabilidade e integridade dos instrumentos e do histórico.
-5. Entregar funcionalidades completas e integradas, com linguagem e comportamentos consistentes.
+5. Não apresentar recomendação, IA ou comparação como diagnóstico, laudo ou comprovação automática de conformidade.

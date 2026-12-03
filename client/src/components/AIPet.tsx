@@ -590,7 +590,12 @@ export const AIPet: React.FC<AIPetProps> = ({ currentRoute, userId, companyName,
     setTourPhase('overview');
     setOverviewStep(0);
     if (!tourDone) {
-      const timer = setTimeout(() => setTourActive(true), 1200);
+      const timer = setTimeout(() => {
+        // Registra no início, para que fechar/interromper o tour não o repita no próximo acesso.
+        if (localStorage.getItem(userTourKey)) return;
+        localStorage.setItem(userTourKey, 'true');
+        setTourActive(true);
+      }, 1200);
       return () => clearTimeout(timer);
     }
   }, [userTourKey]);
@@ -744,6 +749,8 @@ export const AIPet: React.FC<AIPetProps> = ({ currentRoute, userId, companyName,
 
       if (forceTour || isTutorialRequest(text)) {
         const hasDoneTourBefore = Boolean(localStorage.getItem(userTourKey));
+        // Pedido explícito também conta como primeira exibição e cancela a abertura automática pendente.
+        localStorage.setItem(userTourKey, 'true');
         setMessages([
           ...newMessages,
           {

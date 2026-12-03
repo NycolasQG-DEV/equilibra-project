@@ -69,12 +69,12 @@ function compareReports(current, previous) {
     };
   if (current.surveyId === previous.surveyId)
     return { comparable: false, reason: "Selecione ciclos diferentes." };
-  if (
-    !current.instrument ||
-    !previous.instrument ||
-    !current.audienceFingerprint ||
-    !previous.audienceFingerprint
-  )
+  const hasExactAudience = Boolean(current.audienceFingerprint && previous.audienceFingerprint);
+  const hasAudienceScope = Boolean(current.audienceScopeFingerprint && previous.audienceScopeFingerprint);
+  const sameAudience = hasExactAudience && current.audienceFingerprint === previous.audienceFingerprint;
+  const sameScope = hasAudienceScope && current.audienceScopeFingerprint === previous.audienceScopeFingerprint;
+
+  if (!current.instrument || !previous.instrument || (!hasExactAudience && !hasAudienceScope))
     return {
       comparable: false,
       reason:
@@ -83,7 +83,7 @@ function compareReports(current, previous) {
   if (
     current.instrument.id !== previous.instrument.id ||
     current.instrument.version !== previous.instrument.version ||
-    current.audienceFingerprint !== previous.audienceFingerprint ||
+    (!sameAudience && !sameScope) ||
     current.result.length !== previous.result.length ||
     current.result.some(row => !previous.result.some(other => other.key === row.key))
   )
@@ -99,6 +99,7 @@ function compareReports(current, previous) {
     };
   return {
     comparable: true,
+    comparisonBasis: sameAudience ? "same_invited_people" : "same_group_scope",
     currentId: current.id,
     previousId: previous.id,
     factors: current.result.map((row) => ({

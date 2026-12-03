@@ -81,7 +81,7 @@ test('modelos web: escolha, snapshot, respostas, publicação e proteção de ca
         for(const link of opened.body.links.slice(0,4)) assert.equal((await call(`/respond/${link.token}`,'POST',{answers},false)).status,201);
         const raced=await Promise.all(Array.from({length:6},()=>call(`/respond/${draft.body.id}`,'POST',{answers},false)));
         assert.equal(raced.filter(r=>r.status===201).length,1);
-        assert.equal(raced.filter(r=>r.status===409).length,5);
+        assert.equal(raced.filter(r=>r.status===409 || r.status===410).length,5);
       } else {
         for(const link of opened.body.links) assert.equal((await call(`/respond/${link.token}`,'POST',{answers},false)).status,201);
       }

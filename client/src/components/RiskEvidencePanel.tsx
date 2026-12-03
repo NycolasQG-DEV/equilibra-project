@@ -21,11 +21,13 @@ interface RiskEvidencePanelProps {
   sourceTitle: string;
   cycle?: string;
   role?: string;
+  onSaved?: () => void;
+  usedEvidenceIds?: string[];
 }
 
 const TYPE_LABELS: Record<EvidenceType, string> = {
-  observacao: 'Observação',
-  documento: 'Documento',
+  observacao: 'Observação do trabalho',
+  documento: 'Registro ou documento',
   indicador_agregado: 'Indicador agregado',
   questionario: 'Questionário',
   grupo_focal: 'Grupo focal',
@@ -50,6 +52,8 @@ export const RiskEvidencePanel: React.FC<RiskEvidencePanelProps> = ({
   sourceTitle,
   cycle,
   role,
+  onSaved,
+  usedEvidenceIds = [],
 }) => {
   const isViewer = role === 'viewer';
   const [records, setRecords] = useState<EvidenceRecord[]>([]);
@@ -114,6 +118,7 @@ export const RiskEvidencePanel: React.FC<RiskEvidencePanelProps> = ({
       setFormOpen(false);
       resetForm();
       await load();
+      onSaved?.();
     } catch (cause: any) {
       setError(cause?.message || 'Não foi possível salvar a fonte. Tente novamente.');
     } finally {
@@ -125,17 +130,17 @@ export const RiskEvidencePanel: React.FC<RiskEvidencePanelProps> = ({
     <section className="risk-evidence-panel detail-row detail-row--full" aria-labelledby={`risk-evidence-title-${assessmentId}`}>
       <div className="risk-evidence-heading">
         <div>
-          <h3 id={`risk-evidence-title-${assessmentId}`}>Fontes para esta análise</h3>
-          <p>{sourceTitle}{cycle ? ` · ${cycle}` : ''}</p>
+          <h3 id={`risk-evidence-title-${assessmentId}`}>Contexto complementar <span>Opcional</span></h3>
+          <p>Pesquisa vinculada: {sourceTitle}{cycle ? ` · ${cycle}` : ''}</p>
         </div>
         {!isViewer && !formOpen && (
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => { resetForm(); setFormOpen(true); }}>
-            <i className="fa-solid fa-plus mr-1" aria-hidden="true" /> Adicionar contexto
+            <i className="fa-solid fa-plus mr-1" aria-hidden="true" /> Adicionar registro
           </button>
         )}
       </div>
 
-      <p className="risk-evidence-hint">O resultado do ciclo já está vinculado. Registre outra fonte só se ela ajudar a entender este fator.</p>
+      <p className="risk-evidence-hint">A pesquisa já está vinculada. Registre observação do trabalho ou dado coletivo apenas se mudar a leitura; a recomendação será atualizada uma vez e salva.</p>
 
       {error && !formOpen ? (
         <p className="form-error" role="alert">
@@ -144,15 +149,14 @@ export const RiskEvidencePanel: React.FC<RiskEvidencePanelProps> = ({
         </p>
       ) : loading ? (
         <div className="skeleton skeleton-row" aria-label="Carregando fontes" />
-      ) : linked.length === 0 ? (
-        <p className="risk-evidence-empty">Nenhuma fonte complementar vinculada. Não é preciso anexar arquivo nem criar registro para continuar.</p>
-      ) : (
+      ) : linked.length > 0 ? (
         <ul className="risk-evidence-list">
           {linked.map((record) => (
             <li key={record.id}>
               <div className="risk-evidence-record-heading">
                 <strong>{record.title}</strong>
                 <span>{TYPE_LABELS[record.type] || 'Fonte'} · {displayDate(record.collectionDate)}</span>
+                {usedEvidenceIds.includes(record.id) && <small className="risk-evidence-used">Considerado nesta recomendação</small>}
               </div>
               {(record.activityDescription || record.observationNotes) && (
                 <p>{record.activityDescription || record.observationNotes}</p>
@@ -162,7 +166,7 @@ export const RiskEvidencePanel: React.FC<RiskEvidencePanelProps> = ({
             </li>
           ))}
         </ul>
-      )}
+      ) : null}
 
       {formOpen && (
         <div className="risk-evidence-form">
@@ -179,20 +183,20 @@ export const RiskEvidencePanel: React.FC<RiskEvidencePanelProps> = ({
             </div>
             <div className="form-group form-group--full">
               <label className="form-label" htmlFor={`risk-evidence-title-input-${assessmentId}`}>
-                {type === 'documento' ? 'Nome ou referência do documento' : 'Qual fonte ajuda a entender o risco?'}
+                {type === 'documento' ? 'Que registro ajuda a entender o trabalho?' : 'O que foi observado ou conversado?'}
               </label>
-              <input id={`risk-evidence-title-input-${assessmentId}`} className="form-input" maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} placeholder={type === 'documento' ? 'Ex.: registro mensal de horas extras' : 'Ex.: observação no fechamento mensal'} />
+              <input id={`risk-evidence-title-input-${assessmentId}`} className="form-input" maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} placeholder={type === 'documento' ? 'Ex.: apontamento de horas extras do setor' : 'Ex.: acúmulo de tarefas no fechamento mensal'} />
             </div>
             {type !== 'documento' ? (
               <div className="form-group form-group--full">
-                <label className="form-label" htmlFor={`risk-evidence-context-${assessmentId}`}>Contexto <span className="form-hint">(opcional)</span></label>
-                <textarea id={`risk-evidence-context-${assessmentId}`} className="form-textarea" rows={2} maxLength={1000} value={context} onChange={(event) => setContext(event.target.value)} placeholder="Registre apenas o que muda a compreensão deste fator. Não inclua nomes ou respostas individuais." />
+                <label className="form-label" htmlFor={`risk-evidence-context-${assessmentId}`}>Como isso aparece na atividade? <span className="form-hint">(opcional)</span></label>
+                <textarea id={`risk-evidence-context-${assessmentId}`} className="form-textarea" rows={2} maxLength={1000} value={context} onChange={(event) => setContext(event.target.value)} placeholder="Descreva a tarefa, frequência ou condição observada. Sem nomes ou relatos individuais." />
               </div>
             ) : (
               <div className="form-group form-group--full">
                 <label className="form-label" htmlFor={`risk-evidence-reference-${assessmentId}`}>Onde localizar <span className="form-hint">(opcional)</span></label>
                 <input id={`risk-evidence-reference-${assessmentId}`} className="form-input" maxLength={500} value={sourceDocument} onChange={(event) => setSourceDocument(event.target.value)} placeholder="Ex.: RH · relatório mensal · pasta compartilhada" />
-                <small className="form-hint">Este campo registra a referência. Não envia nem armazena o arquivo.</small>
+                <small className="form-hint">Informe onde a equipe pode localizar o registro. A plataforma não recebe o arquivo.</small>
               </div>
             )}
           </div>

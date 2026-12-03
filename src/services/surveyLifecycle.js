@@ -124,6 +124,7 @@ function openSurvey({ surveyId, accountId, baseUrl = '', channel = null }) {
   survey.instrument = instrument;
   survey.collectionChannel = 'web';
   survey.audienceFingerprint = hash([...freshMemberIds].sort().join(':'));
+  survey.audienceScopeFingerprint = hash([...new Set(surveyGroupIds)].sort().join(':'));
   survey.groupNamesSnapshot = surveyGroups.map((g) => g.name);
 
   // Embaralha para evitar correlação de índice
@@ -135,7 +136,9 @@ function openSurvey({ surveyId, accountId, baseUrl = '', channel = null }) {
   });
 
   // Opção padrão do Equilibra (Web): envia convites por e-mail para quem tem e-mail cadastrado
-  const dispatchPromise = dispatchSurveyViaEmail(survey, links).then((result) => {
+  const dispatchPromise = survey.devCycleSimulation && process.env.NODE_ENV === 'development'
+    ? Promise.resolve({ dispatched: 0, skipped: links.length, errors: 0 })
+    : dispatchSurveyViaEmail(survey, links).then((result) => {
     if (result.dispatched > 0 || result.skipped > 0 || result.errors > 0) {
       console.log(`[EMAIL-LIFECYCLE] Ciclo aberto: ${result.dispatched} e-mails enviados, ${result.skipped} sem e-mail cadastrado, ${result.errors} falhas.`);
     }
@@ -301,12 +304,13 @@ function extendSurvey({ surveyId, accountId, newEndsAt, reason = '' }) {
 
 /**
  * Encerra a pesquisa.
- * Se participação < meta e prazo não venceu, exige confirmação explícita.
+ * Antes do prazo, exige meta atingida e elegibilidade de publicação.
  */
-function closeSurvey({ surveyId, accountId, confirmEarlyClose = false, reason = '' }) {
+function closeSurvey({ surveyId, accountId, earlyCloseEligible = false, allowDevelopmentEarlyClose = false, reason = '' }) {
   const surveys = storage.read('surveys');
   const survey = surveys.find((s) => s.id === surveyId && s.accountId === accountId);
   if (!survey) return { error: 'not_found', status: 404, message: 'Pesquisa não encontrada.' };
+  if (survey.status === 'closed') return { ok: true, survey, alreadyClosed: true };
   if (survey.status !== 'open') return { error: 'invalid_status', status: 409, message: 'Pesquisa não está aberta.' };
 
   const responses = storage.read('responses').filter((r) => r.surveyId === survey.id);
@@ -315,19 +319,17 @@ function closeSurvey({ surveyId, accountId, confirmEarlyClose = false, reason = 
   const minRequired = totalMembers > 0 ? Math.ceil(totalMembers * target) : 0;
   const isExpired = Number.isFinite(new Date(survey.endsAt).getTime()) && new Date(survey.endsAt).getTime() <= Date.now();
 
-  // Se participação < meta e não expirou, exige confirmação
-  if (!isExpired && responses.length < minRequired && !confirmEarlyClose) {
+  const meetsParticipationTarget = responses.length >= minRequired;
+  if (!isExpired && !allowDevelopmentEarlyClose && (!meetsParticipationTarget || !earlyCloseEligible)) {
     return {
-      error: 'participation_below_target',
+      error: 'early_close_not_allowed',
       status: 409,
-      requiresConfirmation: true,
       responseCount: responses.length,
       targetCount: minRequired,
       target,
-      message: `A pesquisa possui ${responses.length} respostas (meta: ${minRequired}, ${Math.round(target * 100)}%). Encerrar agora pode resultar em relatório protegido ou dados agrupados.`,
-      effect: responses.length < MIN_RESULTS
-        ? `Com menos de ${MIN_RESULTS} respostas, o resultado ficará protegido e não será publicado.`
-        : 'Com menos respostas que a meta, recortes por área poderão sofrer agrupamento de partição.'
+      message: !meetsParticipationTarget
+        ? `A antecipação exige pelo menos ${minRequired} respostas (${Math.round(target * 100)}% de participação).`
+        : 'A coleta ainda não atende aos critérios de publicação e sigilo. Continue recebendo respostas ou cancele a coleta.',
     };
   }
 
@@ -335,9 +337,9 @@ function closeSurvey({ surveyId, accountId, confirmEarlyClose = false, reason = 
   survey.closedAt = new Date().toISOString();
   survey.responseCount = responses.length;
 
-  if (responses.length < minRequired && !isExpired) {
+  if (!meetsParticipationTarget && !isExpired && allowDevelopmentEarlyClose) {
     survey.closedEarly = true;
-    survey.earlyCloseReason = reason.trim() || 'Encerramento antecipado antes da meta de participação';
+    survey.earlyCloseReason = reason.trim() || 'Encerramento antecipado em ambiente de desenvolvimento';
   }
 
   storage.write('surveys', surveys);
@@ -362,6 +364,7 @@ function closeExpiredSurveys(targetAccountId = null) {
     if (survey.status === 'open' && Number.isFinite(new Date(survey.endsAt).getTime()) && new Date(survey.endsAt).getTime() <= now) {
       survey.status = 'closed';
       survey.closedAt = new Date().toISOString();
+      survey.closedReason = 'deadline_reached';
       const responses = storage.read('responses').filter((r) => r.surveyId === survey.id);
       survey.responseCount = responses.length;
       changed = true;
@@ -377,6 +380,34 @@ function closeExpiredSurveys(targetAccountId = null) {
     changed,
     closedIds
   };
+}
+
+/**
+ * Fecha pesquisas assim que todas as respostas previstas forem recebidas.
+ * O fechamento é idempotente e mantém respostas individuais fora do relatório.
+ */
+function closeCompletedSurveys(targetAccountId = null) {
+  const surveys = storage.read('surveys');
+  const responses = storage.read('responses');
+  const closedIds = [];
+  let changed = false;
+
+  for (const survey of surveys) {
+    if (targetAccountId && survey.accountId !== targetAccountId) continue;
+    if (survey.status !== 'open' || !Array.isArray(survey.memberIds) || survey.memberIds.length === 0) continue;
+    const responseCount = responses.filter((row) => row.surveyId === survey.id).length;
+    if (responseCount < survey.memberIds.length) continue;
+
+    survey.status = 'closed';
+    survey.closedAt = new Date().toISOString();
+    survey.responseCount = responseCount;
+    survey.closedReason = 'all_responses_received';
+    closedIds.push(survey.id);
+    changed = true;
+  }
+
+  if (changed) storage.write('surveys', surveys);
+  return { changed, closedIds };
 }
 
 /**
@@ -491,6 +522,7 @@ module.exports = {
   extendSurvey,
   closeSurvey,
   closeExpiredSurveys,
+  closeCompletedSurveys,
   openScheduledSurveys,
   getBand
 };

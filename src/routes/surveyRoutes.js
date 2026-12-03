@@ -1,6 +1,6 @@
 const express = require('express');
 const crypto = require('node:crypto');
-const { read, write, writeMany } = require('../config/equilibraStorage');
+const { read, write } = require('../config/equilibraStorage');
 const { instrumentForModel, snapshotInstrument } = require('../domain/instruments');
 const {
   openSurvey,
@@ -192,7 +192,7 @@ router.put('/surveys/:id/dates', protectedRoute, (req, res) => {
   res.json(surveySummary(survey, req.account.id));
 });
 
-router.delete('/surveys/:id', protectedRoute, (req, res) => {
+router.delete('/surveys/:id', protectedRoute, async (req, res) => {
   if (req.account.role === 'viewer') {
     return fail(res, 403, 'Apenas administradores podem excluir pesquisas.');
   }
@@ -201,19 +201,11 @@ router.delete('/surveys/:id', protectedRoute, (req, res) => {
     (item) => item.id === req.params.id && item.accountId === req.account.id
   );
   if (!survey) return fail(res, 404, 'Pesquisa não encontrada.');
-  const changes = {
-    surveys: surveys.filter((item) => item.id !== survey.id),
-    invitations: read('invitations').filter((item) => item.surveyId !== survey.id),
-    responses: read('responses').filter((item) => item.surveyId !== survey.id),
-  };
-  if (req.query.includeReports === 'true') {
-    changes.reports = read('reports').filter((item) => item.surveyId !== survey.id);
-  }
-  writeMany(changes);
+  await require('../services/surveyDeletionService').deleteSurveyCycles(req.account.id, [survey.id]);
   res.status(204).end();
 });
 
-router.delete('/surveys', protectedRoute, (req, res) => {
+router.delete('/surveys', protectedRoute, async (req, res) => {
   if (req.account.role === 'viewer') return fail(res, 403, 'Sem permissão para excluir pesquisas.');
   const ids = req.body && req.body.ids;
   if (!Array.isArray(ids) || ids.length === 0) {
@@ -224,15 +216,7 @@ router.delete('/surveys', protectedRoute, (req, res) => {
   if (toDelete.length === 0) return fail(res, 404, 'Nenhuma pesquisa encontrada para exclusão.');
 
   const deletedIds = toDelete.map((s) => s.id);
-  const changes = {
-    surveys: surveys.filter((s) => !(deletedIds.includes(s.id) && s.accountId === req.account.id)),
-    invitations: read('invitations').filter((i) => !deletedIds.includes(i.surveyId)),
-    responses: read('responses').filter((r) => !deletedIds.includes(r.surveyId)),
-  };
-  if (req.query.includeReports === 'true') {
-    changes.reports = read('reports').filter((rp) => !deletedIds.includes(rp.surveyId));
-  }
-  writeMany(changes);
+  await require('../services/surveyDeletionService').deleteSurveyCycles(req.account.id, deletedIds);
   res.json({ ok: true, deleted: deletedIds.length });
 });
 
@@ -408,7 +392,9 @@ router.get('/surveys/:id/invitation-links/export', protectedRoute, async (req, r
 router.get('/surveys/:id/participation', protectedRoute, (req, res) => {
   const result = getParticipation({ surveyId: req.params.id, accountId: req.account.id });
   if (result.error) return fail(res, result.status, result.message);
-  res.json(result);
+  const survey = scoped('surveys', req.account.id).find((row) => row.id === req.params.id);
+  const summary = survey ? surveySummary(survey, req.account.id) : null;
+  res.json({ ...result, canCloseEarly: Boolean(summary?.canCloseEarly), closeEarlyReason: summary?.closeEarlyReason || null });
 });
 
 router.post('/surveys/:id/extend', protectedRoute, (req, res) => {
@@ -429,10 +415,13 @@ router.post('/surveys/:id/close', protectedRoute, (req, res) => {
   if (req.account.role === 'viewer') {
     return fail(res, 403, 'Apenas administradores podem encerrar pesquisas.');
   }
+  const survey = scoped('surveys', req.account.id).find((row) => row.id === req.params.id);
+  if (!survey) return fail(res, 404, 'Pesquisa não encontrada.');
+  const eligibility = surveySummary(survey, req.account.id);
   const result = closeSurvey({
     surveyId: req.params.id,
     accountId: req.account.id,
-    confirmEarlyClose: Boolean(req.body.confirmEarlyClose),
+    earlyCloseEligible: eligibility.canCloseEarly,
     reason: req.body.reason,
   });
   if (result.error) return res.status(result.status || 409).json(result);
@@ -451,6 +440,83 @@ router.post('/surveys/:id/close', protectedRoute, (req, res) => {
   const report = reports.find((r) => r.surveyId === result.survey.id);
   const summary = surveySummary(targetSurvey || result.survey, req.account.id);
   res.json({ ...summary, reportId: report?.id });
+});
+
+router.post('/surveys/:id/dev/advance-cycle', protectedRoute, (req, res) => {
+  if (process.env.NODE_ENV !== 'development') {
+    return fail(res, 404, 'A simulação de ciclos só está disponível em desenvolvimento.');
+  }
+  if (req.account.role === 'viewer') {
+    return fail(res, 403, 'Apenas gestores podem avançar ciclos.');
+  }
+
+  let surveys = read('surveys');
+  let source = surveys.find((row) => row.id === req.params.id && row.accountId === req.account.id);
+  if (!source) return fail(res, 404, 'Pesquisa não encontrada.');
+  if (source.devNextSurveyId) {
+    const existingNext = surveys.find((row) => row.id === source.devNextSurveyId && row.accountId === req.account.id);
+    if (existingNext) return res.json({ closed: surveySummary(source, req.account.id), next: surveySummary(existingNext, req.account.id) });
+  }
+
+  if (source.status === 'open') {
+    const closed = closeSurvey({
+      surveyId: source.id,
+      accountId: req.account.id,
+      allowDevelopmentEarlyClose: true,
+      reason: 'Avanço de ciclo em ambiente de desenvolvimento',
+    });
+    if (closed.error) return res.status(closed.status || 409).json(closed);
+  } else if (source.status !== 'closed') {
+    return fail(res, 409, 'Abra e conclua a coleta antes de avançar para o próximo ciclo.');
+  }
+
+  surveys = read('surveys');
+  source = surveys.find((row) => row.id === req.params.id && row.accountId === req.account.id);
+  if (!source) return fail(res, 404, 'Pesquisa não encontrada.');
+  const responses = scoped('responses', req.account.id).filter((row) => row.surveyId === source.id);
+  source.responseCount = source.responseCount ?? responses.length;
+  source.result = publishableAggregate(source, responses);
+  write('surveys', surveys);
+  const reports = ensureReports(req.account.id);
+  const report = reports.find((row) => row.surveyId === source.id);
+
+  const nextIndex = (Number(source.devCycleIndex) || 1) + 1;
+  const seriesId = source.devCycleSeriesId || source.id;
+  const startsAt = new Date(Date.now() + 60_000);
+  const next = {
+    id: id(),
+    accountId: req.account.id,
+    title: source.title,
+    cycle: `Ciclo ${nextIndex}`,
+    model: source.model,
+    instrument: JSON.parse(JSON.stringify(surveyInstrument(source))),
+    collectionChannel: 'web',
+    groupIds: source.groupIds || (source.groupId ? [source.groupId] : []),
+    groupId: source.groupId,
+    memberIds: [...(source.memberIds || [])],
+    companyContext: source.companyContext ? JSON.parse(JSON.stringify(source.companyContext)) : null,
+    startsAt: startsAt.toISOString(),
+    endsAt: new Date(startsAt.getTime() + 15 * 86400000).toISOString(),
+    status: 'draft',
+    createdAt: new Date().toISOString(),
+    participationTarget: source.participationTarget || 0.7,
+    devCycleSimulation: true,
+    devCycleSeriesId: seriesId,
+    devCycleIndex: nextIndex,
+    devParentSurveyId: source.id,
+  };
+  source.devCycleSeriesId = seriesId;
+  source.devCycleIndex = Number(source.devCycleIndex) || 1;
+  source.devNextSurveyId = next.id;
+  surveys.push(next);
+  write('surveys', surveys);
+  require('../services/notificationService').dispatchQueuedNotifications().catch(() => {});
+  res.status(201).json({
+    closed: surveySummary(source, req.account.id),
+    reportId: report?.id || null,
+    next: surveySummary(next, req.account.id),
+    nextStartsAt: next.startsAt,
+  });
 });
 
 module.exports = router;

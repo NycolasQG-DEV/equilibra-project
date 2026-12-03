@@ -3,17 +3,11 @@
  *
  * Motor de Avaliação de Riscos Psicossociais — NR-1
  *
- * Implementa a matriz técnica 5×5 (severidade × probabilidade) para gradação de riscos no âmbito do GRO/PGR (NR-1 subitem 1.5.4.4.2).
- * Mantém separação de camadas:
- *   1ª — Dado observado (pontuação do fator)
- *   2ª — Interpretação descritiva (categoria de risco)
- *   3ª — Hipótese técnica (contexto, medidas existentes)
- *   4ª — Decisão técnica/humana (aprovação explícita do avaliador)
- *
- * Status nunca é auto-atribuído como 'evaluated' — exige ação humana explícita.
+ * Prioriza sinais automaticamente com base nos resultados e mantém sua origem visível.
+ * Sinais comparativos não viram severidade/probabilidade técnicas sem dados para isso.
  */
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { get, post, put } from '../core/api';
 import { RiskEvidencePanel } from '../components/RiskEvidencePanel';
 import { GuidedEmptyState } from '../components/GuidedEmptyState';
@@ -27,7 +21,8 @@ interface Report {
   cycle: string;
   published: boolean;
   closedAt?: string;
-  result?: Array<{ key: string; label: string; mean: number }>;
+  factors?: Array<{ key: string; label: string; average?: number; mean?: number; n?: number; level?: string; levelLabel?: string; delta?: number | null; trend?: string | null; previousAverage?: number | null }>;
+  result?: Array<{ key: string; label: string; mean: number; average?: number; n?: number; level?: string; levelLabel?: string; delta?: number | null; trend?: string | null; previousAverage?: number | null }>;
 }
 
 interface Assessment {
@@ -38,7 +33,9 @@ interface Assessment {
   context: string;
   existingMeasures: string;
   decision: string;
-  status: 'investigating' | 'evaluated' | 'controlled' | 'dismissed';
+  recommendedActionTitle?: string | null;
+  recommendedActionDescription?: string | null;
+  status: 'investigating' | 'evaluated' | 'controlled' | 'dismissed' | 'resolved';
   classification: 'pending' | 'low' | 'medium' | 'high';
   version: number;
   review?: string;
@@ -46,10 +43,27 @@ interface Assessment {
   probability?: number | null;
   riskScore?: number | null;
   riskLevel?: 'aceitavel' | 'baixo' | 'medio' | 'alto' | 'critico' | null;
+  triageLevel?: 'atencao' | 'cuidado' | 'comparative' | null;
+  triageScore?: number | null;
+  triageReason?: string | null;
+  triageBasis?: string | null;
+  priorityMethod?: string;
+  priorityLabel?: string;
+  priorityRank?: number;
+  priorityBasis?: string;
+  autoEvaluated?: boolean;
   groupExposed?: string;
   hazard?: string;
   consequence?: string;
   recommendedAction?: string | null;
+  cycleReview?: {
+    reportId: string;
+    previousScore: number;
+    score: number;
+    delta: number;
+    signalPresent: boolean;
+    outcome: 'disappeared' | 'improved' | 'worsened' | 'unchanged';
+  };
 }
 
 interface RiskAction {
@@ -97,11 +111,36 @@ interface RiskAction {
 
 interface RiskAssessmentViewProps {
   selectedRiskId?: string;
-  pendingSignalCount?: number;
   onNavigateToActions?: () => void;
   onNavigateToResults?: (reportId?: string) => void;
   onClearSelection?: () => void;
+  onSignalsViewed?: () => void;
   role?: string;
+}
+
+interface RiskSignal {
+  id: string;
+  reportId: string;
+  factorKey: string;
+  factorLabel: string;
+  recommendation: { kind: string; level?: string; score?: number; reason: string; suggestedAction: string; basis?: string };
+  urgencyRank: number;
+  urgencyLabel: string;
+  isNew: boolean;
+  createdAt: string;
+}
+
+interface ActionRecommendation {
+  factorKey: string;
+  summary?: string;
+  actionTitle?: string;
+  actionDescription?: string;
+  informationNeeded?: string | null;
+  reason: string;
+  suggestedAction: string;
+  basis?: string;
+  contextNote?: string | null;
+  evidenceIdsUsed?: string[];
 }
 
 interface TeamAssignee { id: string; name: string; jobTitle?: string; role: string }
@@ -138,6 +177,16 @@ const RISK_LEVEL_CSS: Record<RiskLevel, string> = {
   alto: 'risk-badge risk-badge--high',
   critico: 'risk-badge risk-badge--critical',
 };
+
+const TRIAGE_LABELS: Record<NonNullable<Assessment['triageLevel']>, string> = {
+  atencao: 'Faixa de atenção',
+  cuidado: 'Faixa de cuidado',
+  comparative: 'Sinal comparativo',
+};
+
+function triageLabel(level?: Assessment['triageLevel'] | null) {
+  return level ? TRIAGE_LABELS[level] : null;
+}
 
 const ACTION_STATUS_LABELS: Record<RiskAction['status'], string> = {
   planned: 'Planejada', in_progress: 'Em execução', implemented: 'Implementada',
@@ -210,15 +259,23 @@ const EMPTY_FORM: FormState = {
 
 export const RiskAssessmentView: React.FC<RiskAssessmentViewProps> = ({
   selectedRiskId,
-  pendingSignalCount = 0,
   onNavigateToActions,
   onNavigateToResults,
   onClearSelection,
+  onSignalsViewed,
   role,
 }) => {
   const isViewer = role === 'viewer';
   const [reports, setReports] = useState<Report[]>([]);
   const [assessments, setAssessments] = useState<Assessment[]>([]);
+  const [riskSignals, setRiskSignals] = useState<RiskSignal[]>([]);
+  const [signalDismissId, setSignalDismissId] = useState<string | null>(null);
+  const [signalDismissReason, setSignalDismissReason] = useState('not_applicable');
+  const [signalBusyId, setSignalBusyId] = useState<string | null>(null);
+  const viewedSignalKeys = useRef(new Set<string>());
+  const viewedRiskUpdateIds = useRef(new Set<string>());
+  const onSignalsViewedRef = useRef(onSignalsViewed);
+  onSignalsViewedRef.current = onSignalsViewed;
   const [actions, setActions] = useState<RiskAction[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -226,10 +283,10 @@ export const RiskAssessmentView: React.FC<RiskAssessmentViewProps> = ({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Assessment | null>(null);
+  const [detailRecommendation, setDetailRecommendation] = useState<ActionRecommendation | null>(null);
+  const [detailEvidenceRevision, setDetailEvidenceRevision] = useState(0);
   const [evaluating, setEvaluating] = useState(false);
-  const [filterStatus, setFilterStatus] = useState<'all' | 'investigating' | 'evaluated' | 'controlled' | 'dismissed'>('all');
-  const [matrixFilter, setMatrixFilter] = useState<{ severity: number; probability: number } | null>(null);
-  const [showMatrix, setShowMatrix] = useState(false);
+  const [filterStatus, setFilterStatus] = useState<'all' | 'investigating' | 'evaluated' | 'controlled' | 'dismissed' | 'resolved'>('all');
   const [search, setSearch] = useState('');
   const [showActionForm, setShowActionForm] = useState(false);
   const [actionForm, setActionForm] = useState({
@@ -259,12 +316,13 @@ export const RiskAssessmentView: React.FC<RiskAssessmentViewProps> = ({
     try {
       setLoading(true);
       const [ws, rpts, team] = await Promise.all([
-        get<{ reports?: Report[]; assessments: Assessment[]; actions?: RiskAction[] }>('/management/workspace'),
+        get<{ reports?: Report[]; assessments: Assessment[]; actions?: RiskAction[]; riskSignals?: RiskSignal[] }>('/management/workspace'),
         get<Report[]>('/reports').catch(() => []),
         get<TeamAssignee[]>('/management/team/assignees').catch(() => []),
       ]);
       const loadedAssessments = ws.assessments || [];
       setAssessments(loadedAssessments);
+      setRiskSignals(ws.riskSignals || []);
       setActions(ws.actions || []);
       setAssignees(Array.isArray(team) ? team : []);
       setReports(Array.isArray(rpts) ? rpts.filter((r) => r.published) : []);
@@ -277,6 +335,72 @@ export const RiskAssessmentView: React.FC<RiskAssessmentViewProps> = ({
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    if (!selected) {
+      setDetailRecommendation(null);
+      return;
+    }
+    let cancelled = false;
+    setDetailRecommendation(null);
+    get<ActionRecommendation[]>(`/management/recommendations/${encodeURIComponent(selected.reportId)}`)
+      .then((rows) => {
+        if (!cancelled) setDetailRecommendation(rows.find((row) => row.factorKey === selected.factor) || null);
+      })
+      .catch(() => { if (!cancelled) setDetailRecommendation(null); });
+    return () => { cancelled = true; };
+  }, [selected?.id, selected?.reportId, selected?.factor, detailEvidenceRevision]);
+
+  useEffect(() => {
+    const newSignals = riskSignals.filter((signal) => signal.isNew && !viewedSignalKeys.current.has(signal.id));
+    if (!newSignals.length) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      const keys = newSignals.map((signal) => `risk:${signal.reportId}:${signal.factorKey}`);
+      newSignals.forEach((signal) => viewedSignalKeys.current.add(signal.id));
+      post('/management/inbox/read', { category: 'riscos', keys }).then(() => onSignalsViewedRef.current?.()).catch(() => {});
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const key = (entry.target as HTMLElement).dataset.riskSignalKey;
+        const signal = newSignals.find((item) => `risk:${item.reportId}:${item.factorKey}` === key);
+        if (!signal || viewedSignalKeys.current.has(signal.id)) continue;
+        viewedSignalKeys.current.add(signal.id);
+        post('/management/inbox/read', { category: 'riscos', keys: [key] })
+          .then(() => onSignalsViewedRef.current?.())
+          .catch(() => { viewedSignalKeys.current.delete(signal.id); });
+        observer.unobserve(entry.target);
+      }
+    }, { threshold: 0.35 });
+    document.querySelectorAll<HTMLElement>('[data-risk-signal-key]').forEach((card) => observer.observe(card));
+    return () => observer.disconnect();
+  }, [riskSignals]);
+
+  useEffect(() => {
+    const cards = [...document.querySelectorAll<HTMLElement>('[data-risk-update-id]')];
+    if (!cards.length) return;
+    const markViewed = (card: HTMLElement) => {
+      const riskId = card.dataset.riskUpdateId;
+      if (!riskId || viewedRiskUpdateIds.current.has(riskId)) return;
+      viewedRiskUpdateIds.current.add(riskId);
+      post('/management/inbox/read', { category: 'riscos', riskId })
+        .then(() => onSignalsViewedRef.current?.())
+        .catch(() => { viewedRiskUpdateIds.current.delete(riskId); });
+    };
+    if (typeof IntersectionObserver === 'undefined') {
+      cards.forEach(markViewed);
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      entries.filter((entry) => entry.isIntersecting).forEach((entry) => {
+        markViewed(entry.target as HTMLElement);
+        observer.unobserve(entry.target);
+      });
+    }, { threshold: 0.35 });
+    cards.forEach((card) => observer.observe(card));
+    return () => observer.disconnect();
+  }, [assessments]);
 
   useEffect(() => {
     if (!selectedRiskId || assessments.length === 0) return;
@@ -304,7 +428,7 @@ export const RiskAssessmentView: React.FC<RiskAssessmentViewProps> = ({
   const availableFactors = selectedReport?.result || [];
 
   // ─── Form ───────────────────────────────────────────────────────────────
-  const setField = (field: keyof FormState, value: string | number) => {
+  const setField = (field: keyof FormState, value: string | number | null) => {
     setForm((prev) => ({ ...prev, [field]: value }));
     setError(null);
   };
@@ -351,16 +475,20 @@ export const RiskAssessmentView: React.FC<RiskAssessmentViewProps> = ({
 
   // ─── Avaliação humana explícita ──────────────────────────────────────────
   const handleEvaluate = async (assessment: Assessment) => {
-    if (assessment.severity == null || assessment.probability == null) {
-      return setError('Classifique severidade e probabilidade na matriz antes de concluir.');
-    }
-    if (!assessment.context || !assessment.decision) {
-      return setError('Preencha contexto e decisão técnica antes de concluir a avaliação.');
-    }
+    const systemGenerated = Boolean(assessment.triageLevel || assessment.priorityMethod);
+    const context = assessment.context || assessment.triageReason || '';
+    const decision = assessment.decision || (systemGenerated
+      ? assessment.triageLevel === 'comparative'
+        ? 'Sinal comparativo aprovado para acompanhamento. A pesquisa não permite estimar severidade e probabilidade técnicas.'
+        : 'Prioridade preventiva atribuída pelo sistema a partir do resultado agregado da pesquisa.'
+      : '');
+    if (!context || !decision) return setError('Esta avaliação ainda não tem dados suficientes para uma prioridade automática.');
     try {
       setEvaluating(true);
       await put(`/management/assessments/${assessment.id}`, {
         ...assessment,
+        context,
+        decision,
         status: 'evaluated',
         version: assessment.version,
       });
@@ -488,40 +616,90 @@ export const RiskAssessmentView: React.FC<RiskAssessmentViewProps> = ({
     }
   };
 
+  const handleSignalDecision = async (signal: RiskSignal, choice: 'adopt' | 'dismiss') => {
+    try {
+      setSignalBusyId(signal.id);
+      setError(null);
+      let generated: ActionRecommendation | null = null;
+      if (choice === 'adopt') {
+        try {
+          const rows = await get<ActionRecommendation[]>(`/management/recommendations/${encodeURIComponent(signal.reportId)}`);
+          generated = rows.find((row) => row.factorKey === signal.factorKey) || null;
+        } catch { /* A falha de IA não impede a decisão do usuário. */ }
+      }
+      await post(`/management/recommendations/${signal.reportId}/${encodeURIComponent(signal.factorKey)}/decision`, choice === 'adopt'
+        ? {
+          choice,
+          actionText: generated?.actionTitle || signal.recommendation.suggestedAction,
+          actionTitle: generated?.actionTitle,
+          actionDescription: generated?.actionDescription,
+          recommendationContext: generated?.summary || signal.recommendation.reason,
+        }
+        : { choice, reason: signalDismissReason });
+      setSignalDismissId(null);
+      await load();
+    } catch (e: any) {
+      setError(e?.message || 'Não foi possível registrar a decisão sobre o sinal.');
+    } finally {
+      setSignalBusyId(null);
+    }
+  };
+
   // ─── Filter ─────────────────────────────────────────────────────────────
   const filtered = filterStatus === 'all'
-    ? assessments
+    ? assessments.filter((assessment) => assessment.status !== 'resolved')
     : assessments.filter((a) => a.status === filterStatus);
   const visibleAssessments = filtered.filter((a) => {
     const query = search.trim().toLocaleLowerCase('pt-BR');
     const sourceReport = reports.find((report) => report.id === a.reportId);
     const matchesSearch = !query || [a.title, a.groupExposed, a.hazard, factorLabel(a.factor), sourceReport?.title, sourceReport?.cycle]
       .some((value) => value?.toLocaleLowerCase('pt-BR').includes(query));
-    const matchesCell = !matrixFilter || (Number(a.severity) === matrixFilter.severity && Number(a.probability) === matrixFilter.probability);
-    return matchesSearch && matchesCell;
+    return matchesSearch;
   }).sort((a, b) => {
     const scoreA = a.riskScore || Number(a.severity) * Number(a.probability) || 0;
     const scoreB = b.riskScore || Number(b.severity) * Number(b.probability) || 0;
     return scoreB - scoreA;
   });
 
-  // ─── Matrix cell renderer ───────────────────────────────────────────────
-  const MatrixCell: React.FC<{ s: number; p: number }> = ({ s, p }) => {
-    const score = s * p;
-    const level = calcRiskLevel(score);
-    const isActive = form.severity === s && form.probability === p;
-    return (
-      <button
-        className={`matrix-cell matrix-cell--${level} ${isActive ? 'matrix-cell--active' : ''}`}
-        onClick={() => { setField('severity', s); setField('probability', p); }}
-        title={`Severidade ${s} × Probabilidade ${p} = ${score} (${RISK_LEVEL_LABELS[level]})`}
-        aria-label={`Severidade ${s}, Probabilidade ${p}, Risco ${RISK_LEVEL_LABELS[level]}`}
-        aria-pressed={isActive}
-      >
-        {score}
-      </button>
-    );
-  };
+  const detailReport = selected ? reports.find((report) => report.id === selected.reportId) : null;
+  const detailFactor = selected
+    ? detailReport?.factors?.find((factor) => factor.key === selected.factor)
+      || detailReport?.result?.find((factor) => factor.key === selected.factor)
+    : null;
+  const detailAverage = selected?.triageScore ?? detailFactor?.average ?? detailFactor?.mean ?? null;
+  const detailMatrixLevel = selected?.severity != null && selected?.probability != null
+    ? normalizedLevel(selected.riskLevel, selected.riskScore || (Number(selected.severity) * Number(selected.probability)))
+    : null;
+  const detailTone = detailMatrixLevel === 'critico' ? 'critical'
+    : detailMatrixLevel === 'alto' || selected?.triageLevel === 'atencao' ? 'high'
+      : detailMatrixLevel === 'medio' || selected?.triageLevel === 'cuidado' ? 'medium'
+        : detailMatrixLevel === 'baixo' || detailMatrixLevel === 'aceitavel' || detailFactor?.level === 'adequado' ? 'low'
+          : detailFactor?.level === 'atencao' ? 'high'
+            : detailFactor?.level === 'cuidado' ? 'medium'
+          : 'comparison';
+  const detailStatusLabel = detailMatrixLevel
+    ? `Prioridade técnica ${RISK_LEVEL_LABELS[detailMatrixLevel].toLocaleLowerCase('pt-BR')}`
+    : selected?.triageLevel === 'atencao' || selected?.triageLevel === 'cuidado'
+      ? triageLabel(selected.triageLevel)
+      : selected?.triageLevel === 'comparative' ? 'Sinal comparativo'
+        : detailFactor?.levelLabel && detailFactor.level !== 'unclassified' ? detailFactor.levelLabel
+          : 'Sem faixa automática';
+  const detailTrendLabel = detailFactor?.trend === 'melhorou' ? 'Melhorou'
+    : detailFactor?.trend === 'piorou' ? 'Piorou'
+      : detailFactor?.trend === 'estavel' ? 'Estável'
+        : null;
+  const detailActions = selected ? actions.filter((action) => action.assessmentId === selected.id) : [];
+  const detailSummary = selected?.status === 'investigating'
+    ? detailRecommendation?.summary || selected?.context || selected?.triageReason || ''
+    : selected?.context && selected.context !== selected.triageReason
+      ? selected.context
+      : detailRecommendation?.summary || selected?.context || selected?.triageReason || '';
+  const detailActionTitle = selected?.status === 'investigating'
+    ? detailRecommendation?.actionTitle || selected?.recommendedActionTitle || selected?.recommendedAction || detailRecommendation?.suggestedAction || ''
+    : selected?.recommendedActionTitle || selected?.recommendedAction || detailRecommendation?.actionTitle || detailRecommendation?.suggestedAction || '';
+  const detailActionDescription = selected?.status === 'investigating'
+    ? detailRecommendation?.actionDescription || selected?.recommendedActionDescription || ''
+    : selected?.recommendedActionDescription || detailRecommendation?.actionDescription || '';
 
   return (
     <div className="page-container">
@@ -538,54 +716,48 @@ export const RiskAssessmentView: React.FC<RiskAssessmentViewProps> = ({
         </button>
       </div>
 
-      {pendingSignalCount > 0 && (
-        <div className="notice-box notice-box--info mb-4" role="status">
-          <i className="fa-solid fa-bell notice-icon" aria-hidden="true" />
-          <span className="flex-1">
-            <strong>{pendingSignalCount} {pendingSignalCount === 1 ? 'novo sinal aguarda' : 'novos sinais aguardam'} revisão.</strong>
-            {' '}Veja as recomendações do ciclo e adote, ajuste ou descarte cada uma.
-          </span>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => onNavigateToResults?.()}>
-            Revisar sinais
-          </button>
-        </div>
+      {!loading && riskSignals.length > 0 && (
+        <section className="risk-signals" aria-labelledby="risk-signals-title">
+          <div className="risk-signals-heading">
+            <div><h2 id="risk-signals-title">Sinais encontrados nas pesquisas</h2><p>A plataforma prioriza cada sinal e sugere uma ação. Aprove para acompanhar ou descarte se não fizer sentido.</p></div>
+            <span className="risk-signals-count">{riskSignals.length} pendente{riskSignals.length === 1 ? '' : 's'}</span>
+          </div>
+          <div className="risk-signals-list">
+            {riskSignals.map((signal, index) => {
+              const report = reports.find((item) => item.id === signal.reportId);
+              const isNew = signal.isNew && !viewedSignalKeys.current.has(signal.id);
+              const signalTriage = signal.recommendation.kind === 'operational_signal'
+                ? triageLabel(signal.recommendation.level as Assessment['triageLevel'])
+                : 'Sinal comparativo';
+              return <article key={signal.id} className={`risk-signal-card ${isNew ? 'risk-signal-card--new' : ''}`} data-risk-signal-key={`risk:${signal.reportId}:${signal.factorKey}`} style={isNew ? { '--insert-index': index } as React.CSSProperties : undefined}>
+                <div className="risk-signal-card-heading"><span className={`risk-signal-priority risk-signal-priority--${signal.urgencyRank}`}>{signalTriage}</span>{signal.recommendation.score != null && <span className="risk-signal-score">Média {signal.recommendation.score.toFixed(2)} / 5</span>}{isNew && <span className="risk-signal-new">Novo</span>}</div>
+                <h3>{signal.factorLabel}</h3>
+                <button type="button" className="risk-source-link" onClick={() => onNavigateToResults?.(signal.reportId)}>{report ? `${report.title} · ${report.cycle}` : 'Ver resultado da pesquisa'} <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" /></button>
+                <p>{signal.recommendation.reason}</p>
+                {signal.recommendation.basis && <p className="risk-signal-basis">Base: {signal.recommendation.basis}</p>}
+                <div className="risk-signal-suggestion"><strong>Sugestão inicial</strong><span>{signal.recommendation.suggestedAction}</span></div>
+                <div className="risk-signal-controls">
+                  <button type="button" className="btn btn-primary btn-sm" disabled={isViewer || signalBusyId === signal.id} onClick={() => handleSignalDecision(signal, 'adopt')}>Aprovar recomendação</button>
+                  {signalDismissId === signal.id ? <><label className="sr-only" htmlFor={`signal-reason-${signal.id}`}>Motivo para descartar</label><select id={`signal-reason-${signal.id}`} className="form-select form-select--sm" value={signalDismissReason} onChange={(event) => setSignalDismissReason(event.target.value)}><option value="already_addressed">Já foi tratado</option><option value="not_applicable">Não se aplica</option><option value="duplicate">Sinal duplicado</option><option value="no_measure_needed">Não exige medida</option></select><button type="button" className="btn btn-secondary btn-sm" disabled={signalBusyId === signal.id} onClick={() => handleSignalDecision(signal, 'dismiss')}>Confirmar descarte</button><button type="button" className="btn btn-ghost btn-sm" onClick={() => setSignalDismissId(null)}>Cancelar</button></> : <button type="button" className="btn btn-ghost btn-sm" disabled={isViewer || signalBusyId === signal.id} onClick={() => setSignalDismissId(signal.id)}>Descartar</button>}
+                </div>
+              </article>;
+            })}
+          </div>
+        </section>
       )}
 
       <section className="risk-overview" aria-label="Resumo de avaliações de risco">
         <div className="risk-overview-stats">
-          <div className="risk-stat"><span>Em avaliação</span><strong>{assessments.filter((a) => a.status === 'investigating').length}</strong></div>
-          <div className="risk-stat"><span>Aguardando matriz</span><strong>{assessments.filter((a) => a.status === 'investigating' && (a.severity == null || a.probability == null)).length}</strong></div>
-          <div className="risk-stat"><span>Prioridade alta ou crítica</span><strong>{assessments.filter((a) => a.severity != null && a.probability != null && ['alto', 'critico'].includes(normalizedLevel(a.riskLevel, a.riskScore || (Number(a.severity) * Number(a.probability))))).length}</strong></div>
+          <div className="risk-stat"><span>Sinais para revisar</span><strong>{riskSignals.length}</strong></div>
+          <div className="risk-stat"><span>Avaliações em andamento</span><strong>{assessments.filter((a) => a.status === 'investigating').length}</strong></div>
+          <div className="risk-stat"><span>Medidas abertas</span><strong>{actions.filter((action) => ['planned', 'in_progress', 'implemented'].includes(action.status)).length}</strong></div>
         </div>
-        <button type="button" className="risk-matrix-toggle" aria-expanded={showMatrix} onClick={() => setShowMatrix(!showMatrix)}>
-          <span><i className="fa-solid fa-table-cells-large" aria-hidden="true" /> {showMatrix ? 'Ocultar matriz técnica' : 'Ver matriz 5×5'}</span>
-          <i className={`fa-solid ${showMatrix ? 'fa-chevron-up' : 'fa-chevron-down'}`} aria-hidden="true" />
-        </button>
-        {showMatrix && <div className="risk-matrix risk-matrix--overview">
-          <div className="risk-matrix-heading">
-            <div><h2>Matriz de priorização</h2><p>Linhas = severidade · colunas = probabilidade · 1 = muito baixa · 5 = muito alta. Selecione uma célula para localizar achados.</p></div>
-            {matrixFilter && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMatrixFilter(null)}>Limpar filtro</button>}
-          </div>
-          <div className="matrix-overview-grid" role="grid" aria-label="Matriz de riscos registrados por severidade e probabilidade">
-            <div className="matrix-overview-corner">S × P</div>
-            {[1, 2, 3, 4, 5].map((p) => <div key={`p${p}`} className="matrix-header">P{p}</div>)}
-            {[5, 4, 3, 2, 1].flatMap((s) => [
-              <div key={`s${s}`} className="matrix-row-label">S{s}</div>,
-              ...[1, 2, 3, 4, 5].map((p) => {
-                const cellCount = assessments.filter((a) => Number(a.severity) === s && Number(a.probability) === p).length;
-                const level = calcRiskLevel(s * p);
-                const active = matrixFilter?.severity === s && matrixFilter?.probability === p;
-                return <button key={`${s}-${p}`} type="button" className={`matrix-cell matrix-cell--${level} ${active ? 'matrix-cell--active' : ''}`} onClick={() => setMatrixFilter(active ? null : { severity: s, probability: p })} aria-pressed={active} aria-label={`Severidade ${s}, probabilidade ${p}, ${cellCount} achados, ${RISK_LEVEL_LABELS[level]}`} title={`S${s} × P${p}: ${cellCount} achado(s) · ${RISK_LEVEL_LABELS[level]}`}><strong>{cellCount}</strong><small>{s * p}</small></button>;
-              }),
-            ])}
-          </div>
-          <div className="matrix-overview-legend"><span>Pontuação: severidade × probabilidade</span><span className="matrix-legend-low">Baixo · 1–4</span><span className="matrix-legend-medium">Médio · 5–9</span><span className="matrix-legend-high">Alto · 10–15</span><span className="matrix-legend-critical">Crítico · 16–25</span></div>
-        </div>}
+        <p className="risk-overview-note">Quando o método permite, a plataforma sugere uma faixa preventiva; outros resultados aparecem como sinais comparativos. A prioridade técnica considera o contexto.</p>
       </section>
 
       {/* ── Filtros de status ──────────────────────────────────────────── */}
       <div className="filter-tabs" role="tablist">
-        {(['all', 'investigating', 'evaluated', 'controlled', 'dismissed'] as const).map((s) => (
+        {(['all', 'investigating', 'evaluated', 'controlled', 'dismissed', 'resolved'] as const).map((s) => (
           <button
             key={s}
             role="tab"
@@ -593,9 +765,9 @@ export const RiskAssessmentView: React.FC<RiskAssessmentViewProps> = ({
             className={`filter-tab ${filterStatus === s ? 'active filter-tab--active' : ''}`}
             onClick={() => setFilterStatus(s)}
           >
-            {{ all: 'Todos', investigating: 'Em investigação', evaluated: 'Avaliados', controlled: 'Risco controlado', dismissed: 'Dispensados' }[s]}
+            {{ all: 'Ativos', investigating: 'Em investigação', evaluated: 'Avaliados', controlled: 'Risco controlado', dismissed: 'Dispensados', resolved: 'Encerrados pelo ciclo' }[s]}
             <span className="filter-tab-count">
-              {s === 'all' ? assessments.length : assessments.filter((a) => a.status === s).length}
+              {s === 'all' ? assessments.filter((a) => a.status !== 'resolved').length : assessments.filter((a) => a.status === s).length}
             </span>
           </button>
         ))}
@@ -605,8 +777,6 @@ export const RiskAssessmentView: React.FC<RiskAssessmentViewProps> = ({
         <div><h2 className="risk-list-title">Avaliações</h2><p className="risk-list-subtitle">Pesquise por risco, grupo ou pesquisa de origem.</p><label className="risk-search"><i className="fa-solid fa-magnifying-glass" aria-hidden="true" /><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar risco, grupo ou pesquisa" aria-label="Buscar risco, grupo ou pesquisa de origem" /></label></div>
         <span className="text-sm color-text-muted">{visibleAssessments.length} de {filtered.length} achado(s)</span>
       </div>
-      {matrixFilter && <p className="risk-filter-note">Filtro da matriz: severidade {matrixFilter.severity} × probabilidade {matrixFilter.probability}. <button type="button" onClick={() => setMatrixFilter(null)}>Remover</button></p>}
-
       {/* ── Lista de achados ───────────────────────────────────────────── */}
       {loading ? (
         <div className="skeleton-list">
@@ -630,23 +800,34 @@ export const RiskAssessmentView: React.FC<RiskAssessmentViewProps> = ({
             const score = a.riskScore || (Number(a.severity) * Number(a.probability)) || 0;
             const hasMatrixScore = a.severity != null && a.probability != null;
             const level = hasMatrixScore ? normalizedLevel(a.riskLevel, score) : null;
+            const suggestedTriage = triageLabel(a.triageLevel);
             const sourceReport = reports.find((report) => report.id === a.reportId);
+            const cycleReport = a.cycleReview ? reports.find((report) => report.id === a.cycleReview?.reportId) : null;
             const linkedActions = actions.filter((action) => action.assessmentId === a.id);
             const nextAction = linkedActions.find((action) => ['planned', 'in_progress', 'implemented'].includes(action.status)) || linkedActions[0];
             return (
               <article
                 key={a.id}
                 className="assessment-card"
+                data-risk-update-id={a.cycleReview ? a.id : undefined}
               >
                 <div className="assessment-card-header">
                   <span className={level ? RISK_LEVEL_CSS[level] : 'status-pill status-pill--pending'}>
-                    {level ? RISK_LEVEL_LABELS[level] : 'A classificar'}
+                    {a.priorityLabel || (level ? RISK_LEVEL_LABELS[level] : suggestedTriage ? `${suggestedTriage} · sistema` : 'A classificar')}
                   </span>
                   <span className={`status-pill status-pill--${a.status}`}>
-                    {{ investigating: 'Em investigação', evaluated: 'Avaliado', controlled: 'Risco controlado', dismissed: 'Dispensado' }[a.status]}
+                    {a.autoEvaluated ? 'Prioridade automática' : a.status === 'investigating' ? 'Em investigação' : a.status === 'evaluated' ? 'Avaliado' : a.status === 'controlled' ? 'Risco controlado' : a.status === 'dismissed' ? 'Dispensado' : 'Encerrado pelo ciclo'}
                   </span>
                 </div>
                 <h3 className="assessment-title">{a.title}</h3>
+                {a.cycleReview && (
+                  <div className={`risk-cycle-update risk-cycle-update--${a.cycleReview.outcome}`}>
+                    <strong>{a.cycleReview.outcome === 'disappeared' ? 'Sinal não reapareceu' : a.cycleReview.outcome === 'improved' ? 'Melhora no último ciclo' : a.cycleReview.outcome === 'worsened' ? 'Piora no último ciclo' : 'Sem mudança no último ciclo'}</strong>
+                    <span>{a.cycleReview.previousScore.toFixed(2)} → {a.cycleReview.score.toFixed(2)} · pesquisa comparável</span>
+                    {a.cycleReview.outcome === 'improved' && <span>{a.cycleReview.signalPresent ? 'O sinal ainda requer acompanhamento.' : 'Melhora observada; mantido até atingir o limite de encerramento automático.'}</span>}
+                    {cycleReport && <button type="button" className="risk-source-link" onClick={() => onNavigateToResults?.(cycleReport.id)}>{cycleReport.title} · {cycleReport.cycle}</button>}
+                  </div>
+                )}
                 <div className="risk-card-content">
                   <div className="risk-card-context">
                     <span className="risk-card-group"><i className="fa-solid fa-users" aria-hidden="true" /> {a.groupExposed || 'Grupo exposto não informado'}</span>
@@ -663,7 +844,7 @@ export const RiskAssessmentView: React.FC<RiskAssessmentViewProps> = ({
                     {nextAction ? <><strong>{nextAction.title}</strong><span>{ACTION_STATUS_LABELS[nextAction.status]} · {nextAction.owner}</span><span>Prazo: {formatDate(nextAction.dueDate)}</span></> : <span>{a.status === 'evaluated' ? 'Nenhuma medida vinculada. Abra para planejar uma ação.' : 'Conclua a avaliação para planejar uma medida.'}</span>}
                   </div>
                 </div>
-                <div className="assessment-score">{hasMatrixScore ? <><span>Prioridade</span><strong>{score} de 25</strong><span className="text-muted">Severidade {a.severity} × Probabilidade {a.probability}</span></> : <><span>Próxima etapa</span><strong>Definir na avaliação</strong></>}<button type="button" className="risk-card-open risk-card-open-button" onClick={() => { setSelected(a); setError(null); }} aria-label={`Abrir detalhes de ${a.title}`}>Abrir detalhes <i className="fa-solid fa-arrow-right" aria-hidden="true" /></button></div>
+                <div className="assessment-score">{hasMatrixScore ? <><span>Prioridade técnica informada</span><strong>{score} de 25 · {level ? RISK_LEVEL_LABELS[level] : ''}</strong></> : (a.priorityLabel || suggestedTriage) ? <><span>Prioridade do sistema</span><strong>{a.priorityLabel || suggestedTriage}{a.triageScore != null ? ` · resultado ${a.triageScore.toFixed(2)} / 5` : ''}</strong><span className="text-muted">{a.priorityBasis || 'Estimativa preventiva a partir do resultado agregado.'}</span></> : <><span>Próxima etapa</span><strong>Definir na avaliação</strong></>}<button type="button" className="risk-card-open risk-card-open-button" onClick={() => { setSelected(a); setError(null); }} aria-label={`Abrir detalhes de ${a.title}`}>Abrir detalhes <i className="fa-solid fa-arrow-right" aria-hidden="true" /></button></div>
               </article>
             );
           })}
@@ -768,34 +949,14 @@ export const RiskAssessmentView: React.FC<RiskAssessmentViewProps> = ({
                 />
               </div>
 
-              {/* Matriz 5x5 ─────────────────────────────────────────── */}
+              {/* Prioridade técnica: duas escolhas simples, sem tabela 5×5 */}
               <div className="form-group form-group--full">
-                <p className="form-label">Matriz de Risco 5×5 — Severidade × Probabilidade</p>
-                <p className="form-hint mb-2">
-                  Clique na célula que representa a combinação de severidade (linhas) e probabilidade (colunas).
-                  Pontuação: <strong>{riskScore ?? 'a definir'}</strong>
-                  {riskLevel && <> — <span className={RISK_LEVEL_CSS[riskLevel]}>{RISK_LEVEL_LABELS[riskLevel]}</span></>}
-                </p>
-
-                <div className="risk-matrix" role="grid" aria-label="Matriz de risco 5x5 severidade por probabilidade">
-                  <div className="matrix-axis-label matrix-axis-col">Probabilidade →</div>
-                  <div className="matrix-grid">
-                    <div className="matrix-header-row">
-                      <div className="matrix-corner" />
-                      {[1, 2, 3, 4, 5].map((p) => (
-                        <div key={p} className="matrix-header">P{p}</div>
-                      ))}
-                    </div>
-                    {[5, 4, 3, 2, 1].map((s) => (
-                      <div key={s} className="matrix-row" role="row">
-                        <div className="matrix-row-label">S{s}</div>
-                        {[1, 2, 3, 4, 5].map((p) => (
-                          <MatrixCell key={p} s={s} p={p} />
-                        ))}
-                      </div>
-                    ))}
-                  </div>
-                  <div className="matrix-axis-label matrix-axis-row">↑ Severidade</div>
+                <p className="form-label">Prioridade técnica — opcional nesta etapa</p>
+                <p className="form-hint mb-2">Informe os dois fatores se já tiver contexto suficiente. A pontuação é calculada automaticamente.</p>
+                <div className="risk-priority-inputs">
+                   <label className="form-group"><span className="form-label">Severidade</span><select className="form-select" value={form.severity ?? ''} onChange={(event) => setField('severity', event.target.value ? Number(event.target.value) : null)}><option value="">Selecione</option><option value="1">1 · Muito baixa</option><option value="2">2 · Baixa</option><option value="3">3 · Moderada</option><option value="4">4 · Alta</option><option value="5">5 · Muito alta</option></select><small className="risk-priority-help">Qual seria o impacto se persistir?</small></label>
+                   <label className="form-group"><span className="form-label">Probabilidade</span><select className="form-select" value={form.probability ?? ''} onChange={(event) => setField('probability', event.target.value ? Number(event.target.value) : null)}><option value="">Selecione</option><option value="1">1 · Muito baixa</option><option value="2">2 · Baixa</option><option value="3">3 · Moderada</option><option value="4">4 · Alta</option><option value="5">5 · Muito alta</option></select><small className="risk-priority-help">Com que frequência a equipe está exposta?</small></label>
+                  <div className="risk-priority-result"><span>Resultado</span><strong>{riskScore != null ? `${riskScore} / 25 · ${riskLevel ? RISK_LEVEL_LABELS[riskLevel] : ''}` : 'Aguardando seleção'}</strong></div>
                 </div>
               </div>
 
@@ -889,23 +1050,21 @@ export const RiskAssessmentView: React.FC<RiskAssessmentViewProps> = ({
       {/* ── Modal: Detalhe / Avaliação do achado ──────────────────────── */}
       {selected && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Detalhe do achado de risco">
-          <div className="modal-panel modal-panel--lg">
-            <div className="modal-header">
-              <div>
-                <div className="mb-1 flex gap-2 flex-wrap">
-                  {selected.severity != null && selected.probability != null ? (() => {
-                    const selectedLevel = normalizedLevel(selected.riskLevel, selected.riskScore || (Number(selected.severity) * Number(selected.probability)));
-                    return <span className={RISK_LEVEL_CSS[selectedLevel]}>{RISK_LEVEL_LABELS[selectedLevel]}</span>;
-                  })() : <span className="status-pill status-pill--pending">A classificar</span>}
+          <div className={`modal-panel modal-panel--lg risk-detail-panel risk-detail-panel--${detailTone}`}>
+            <div className={`modal-header risk-detail-header risk-detail-header--${detailTone}`}>
+              <div className="risk-detail-header-main">
+                <div className="risk-detail-eyebrow">
+                  <span className={`risk-detail-indicator risk-detail-indicator--${detailTone}`}><i className={`fa-solid ${detailTone === 'critical' || detailTone === 'high' ? 'fa-triangle-exclamation' : detailTone === 'medium' ? 'fa-circle-exclamation' : 'fa-chart-line'}`} aria-hidden="true" />{detailMatrixLevel ? `${detailStatusLabel} · ${selected.riskScore ?? Number(selected.severity) * Number(selected.probability)}/25` : detailStatusLabel}</span>
                   <span className={`status-pill status-pill--${selected.status}`}>
-                    {{ investigating: 'Em investigação', evaluated: 'Avaliado', controlled: 'Risco controlado', dismissed: 'Dispensado' }[selected.status]}
+                    {{ investigating: 'Em investigação', evaluated: 'Avaliado', controlled: 'Risco controlado', dismissed: 'Dispensado', resolved: 'Encerrado pelo ciclo' }[selected.status]}
                   </span>
                 </div>
-                <h2 className="modal-title">{selected.title}</h2>
-                <p className="text-sm color-text-muted">{factorLabel(selected.factor)} · {reports.find((report) => report.id === selected.reportId)?.cycle || 'Resultado do ciclo'}</p>
-                <button type="button" className="risk-source-link" onClick={() => onNavigateToResults?.(selected.reportId)}>
+                <h2 className="modal-title">{selected.title.replace(/^Avaliar:\s*/i, '')}</h2>
+                <p className="risk-detail-subtitle">{selected.groupExposed ? `${selected.groupExposed} · ` : ''}{detailReport?.cycle || 'Resultado do ciclo'}</p>
+                <button type="button" className="risk-detail-source" onClick={() => onNavigateToResults?.(selected.reportId)}>
                   <i className="fa-solid fa-chart-column" aria-hidden="true" />
-                  {reports.find((report) => report.id === selected.reportId)?.title || 'Abrir pesquisa de origem'}
+                  Ver resultado da pesquisa
+                  <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" />
                 </button>
               </div>
               <button className="modal-close" onClick={() => { setSelected(null); setError(null); }} aria-label="Fechar">
@@ -913,37 +1072,62 @@ export const RiskAssessmentView: React.FC<RiskAssessmentViewProps> = ({
               </button>
             </div>
 
-            <div className="modal-body detail-grid">
-              <div className="detail-row detail-row--full">
-                <span className="detail-label">Avaliação do fator</span>
-              </div>
-              {selected.severity != null && selected.probability != null && (
-                <div className="detail-row">
-                  <span className="detail-label">Prioridade na matriz 5×5</span>
-                  <p className="detail-text"><strong>{selected.riskScore ?? (Number(selected.severity) * Number(selected.probability))} pontos</strong> · Severidade {selected.severity} × Probabilidade {selected.probability}</p>
-                </div>
+            <div className="modal-body risk-detail-content">
+              {detailSummary && (
+                <section className="risk-detail-summary">
+                  <span>O que chamou atenção</span>
+                  <p>{detailSummary}</p>
+                </section>
               )}
+              {detailActionTitle && (
+                <section className="risk-next-step">
+                  <div><span>Próxima ação</span><h3>{detailActionTitle}</h3></div>
+                  {detailActionDescription && <p>{detailActionDescription}</p>}
+                  {selected.status === 'evaluated' && !isViewer && <button type="button" className="btn btn-primary btn-sm" onClick={() => {
+                    setActionForm({ title: detailActionTitle.slice(0, 160), description: detailActionDescription || detailActionTitle, instructions: '', ownerUserId: '', dueDate: '', reviewDate: '', successCriteria: `Acompanhar a evolução de ${factorLabel(selected.factor)} no próximo ciclo comparável.`, evaluationMode: 'automatic_threshold', priority: 'medium' });
+                    setShowActionForm(true);
+                    setError(null);
+                  }}><i className="fa-solid fa-plus" aria-hidden="true" /> Criar plano de ação</button>}
+                </section>
+              )}
+              <details className="risk-detail-more">
+                <summary>Conferir base e registros (opcional)</summary>
+              {detailRecommendation?.basis && <p className="risk-detail-method-note">{detailRecommendation.basis}{detailRecommendation.contextNote ? ` ${detailRecommendation.contextNote}` : ''}</p>}
+              {detailRecommendation?.informationNeeded && <p className="risk-detail-method-note"><strong>Para confirmar:</strong> {detailRecommendation.informationNeeded}</p>}
+              {(selected.priorityLabel || selected.triageLevel) ? (
+                <div className="detail-row detail-row--full risk-triage-detail">
+                  <span className="detail-label">Prioridade definida pelo sistema</span>
+                  <p className="detail-text"><strong>{selected.priorityLabel || triageLabel(selected.triageLevel)}</strong>{selected.triageScore != null ? ` · resultado ${selected.triageScore.toFixed(2)} / 5` : ''}</p>
+                  <details className="risk-detail-method">
+                    <summary>Como foi definida</summary>
+                    <p>{selected.priorityBasis || selected.triageBasis || 'O sistema considera o resultado agregado, o comportamento do instrumento e a comparação disponível neste ciclo.'}</p>
+                    {selected.context && <p>{selected.context}</p>}
+                  </details>
+                </div>
+              ) : selected.severity != null && selected.probability != null ? (
+                <div className="detail-row">
+                  <span className="detail-label">Prioridade técnica registrada</span>
+                  <p className="detail-text"><strong>{selected.riskScore ?? (Number(selected.severity) * Number(selected.probability))} de 25</strong> · Severidade {selected.severity} × Probabilidade {selected.probability}</p>
+                </div>
+              ) : null}
               {selected.groupExposed && (
                 <div className="detail-row">
-                  <span className="detail-label">Grupo exposto</span>
+                  <span className="detail-label">Quem pode estar exposto</span>
                   <p className="detail-text">{selected.groupExposed}</p>
                 </div>
               )}
-              {selected.status === 'investigating' && !isViewer ? (
+              {selected.status === 'investigating' && !isViewer && !selected.triageLevel ? (
                 <div className="detail-row detail-row--full">
                   <label className="detail-label" htmlFor="risk-observation">O que foi observado?</label>
                   <textarea id="risk-observation" className="form-textarea" rows={3} placeholder="Resuma o resultado ou a condição de trabalho que precisa ser analisada." value={selected.context || ''} onChange={(event) => setSelected({ ...selected, context: event.target.value })} />
                 </div>
-              ) : selected.context ? (
-                <div className="detail-row detail-row--full">
-                  <span className="detail-label">Contexto observado</span>
-                  <p className="detail-text">{selected.context}</p>
-                </div>
               ) : null}
-              {selected.recommendedAction && (
+              {detailAverage != null && (
                 <div className="detail-row detail-row--full">
-                  <span className="detail-label">Medida sugerida pela plataforma</span>
-                  <p className="detail-text">{selected.recommendedAction}</p>
+                  <span className="detail-label">Resultado do fator</span>
+                  <p className="detail-text">{detailAverage.toFixed(2)} / 5{detailFactor?.levelLabel ? ` · ${detailFactor.levelLabel}` : ''}</p>
+                  {detailFactor?.n != null && <small>{detailFactor.n} respostas válidas</small>}
+                  {detailTrendLabel && detailFactor?.previousAverage != null && <small>{detailTrendLabel}: {detailFactor.previousAverage.toFixed(2)} para {detailAverage?.toFixed(2)}</small>}
                 </div>
               )}
               <RiskEvidencePanel
@@ -953,39 +1137,25 @@ export const RiskAssessmentView: React.FC<RiskAssessmentViewProps> = ({
                 sourceTitle={reports.find((report) => report.id === selected.reportId)?.title || 'Resultado do ciclo vinculado'}
                 cycle={reports.find((report) => report.id === selected.reportId)?.cycle}
                 role={role}
+                usedEvidenceIds={detailRecommendation?.evidenceIdsUsed}
+                onSaved={() => setDetailEvidenceRevision((revision) => revision + 1)}
               />
-              {(selected.hazard || selected.consequence || selected.existingMeasures) && (
+              {selected.existingMeasures && (
                 <details className="detail-row detail-row--full detail-disclosure">
                   <summary className="detail-label">Detalhes técnicos</summary>
-                  <p className="detail-text">
-                    {selected.hazard ? `Perigo: ${selected.hazard}. ` : ''}
-                    {selected.consequence ? `Consequência: ${selected.consequence}. ` : ''}
-                    {selected.existingMeasures ? `Controles existentes: ${selected.existingMeasures}` : ''}
-                  </p>
+                  <p className="detail-text">Controles existentes: {selected.existingMeasures}</p>
                 </details>
               )}
-
-              {selected.status === 'investigating' && !isViewer && (
-                <details className="detail-row detail-row--full detail-disclosure">
-                  <summary className="detail-label">Prioridade técnica · {selected.severity != null && selected.probability != null ? `${selected.riskScore ?? selected.severity * selected.probability} pontos` : 'definir na matriz 5×5'}</summary>
-                  <p className="detail-text">Defina severidade e probabilidade após revisar o resultado e o contexto.</p>
-                  <div className="matrix-overview-grid risk-detail-matrix" role="grid" aria-label="Definir severidade e probabilidade do risco">
-                    <div className="matrix-overview-corner">S × P</div>
-                    {[1, 2, 3, 4, 5].map((p) => <div key={`detail-p-${p}`} className="matrix-header">P{p}</div>)}
-                    {[5, 4, 3, 2, 1].flatMap((s) => [
-                      <div key={`detail-s-${s}`} className="matrix-row-label">S{s}</div>,
-                      ...[1, 2, 3, 4, 5].map((p) => {
-                        const active = selected.severity === s && selected.probability === p;
-                        const cellScore = s * p;
-                        return <button key={`detail-${s}-${p}`} type="button" className={`matrix-cell matrix-cell--${calcRiskLevel(cellScore)} ${active ? 'matrix-cell--active' : ''}`} aria-pressed={active} aria-label={`Severidade ${s}, probabilidade ${p}, ${cellScore} pontos`} onClick={() => setSelected({ ...selected, severity: s, probability: p, riskScore: cellScore, riskLevel: calcRiskLevel(cellScore) })}>{cellScore}</button>;
-                      }),
-                    ])}
-                  </div>
-                </details>
+              {(selected.hazard || selected.consequence) && (
+                <div className="detail-row detail-row--full risk-impact-summary">
+                  <span className="detail-label">Situação e possível impacto</span>
+                  {selected.hazard && <p className="detail-text"><strong>Fator:</strong> {selected.hazard}</p>}
+                  {selected.consequence && <p className="detail-text"><strong>Impacto:</strong> {selected.consequence}</p>}
+                </div>
               )}
 
               {/* Decisão técnica — 4ª camada */}
-              {selected.status === 'investigating' && !isViewer && (
+              {selected.status === 'investigating' && !isViewer && !selected.triageLevel && (
                 <div className="detail-row detail-row--full">
                   <label className="detail-label" htmlFor="risk-decision">Decisão técnica</label>
                   <textarea
@@ -998,17 +1168,18 @@ export const RiskAssessmentView: React.FC<RiskAssessmentViewProps> = ({
                   />
                 </div>
               )}
-              {['evaluated', 'controlled'].includes(selected.status) && selected.decision && (
+              {['evaluated', 'controlled', 'resolved'].includes(selected.status) && selected.decision && (
                 <div className="detail-row detail-row--full">
                   <span className="detail-label">Decisão técnica</span>
                   <p className="detail-text">{selected.decision}</p>
                 </div>
               )}
+              </details>
 
-              <div className="detail-row detail-row--full">
+              {detailActions.length > 0 && <div className="detail-row detail-row--full">
                 <div className="risk-actions-heading">
                   <div>
-                    <span className="detail-label">Medidas</span>
+                    <span className="detail-label">Plano de ação</span>
                   </div>
                   <div className="flex items-center gap-2">
                     {onNavigateToActions && (
@@ -1016,36 +1187,9 @@ export const RiskAssessmentView: React.FC<RiskAssessmentViewProps> = ({
                         Ver no Plano de Ação →
                       </button>
                     )}
-                    {selected.status === 'evaluated' && !isViewer && (
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        onClick={() => {
-                          setActionForm({
-                            title: selected.recommendedAction?.slice(0, 160) || '',
-                            description: selected.recommendedAction || '',
-                            instructions: '',
-                            ownerUserId: '',
-                            dueDate: '',
-                            reviewDate: '',
-                            successCriteria: selected.recommendedAction
-                              ? `Acompanhar a mudança em ${factorLabel(selected.factor)} no próximo ciclo comparável.`
-                              : '',
-                            evaluationMode: 'automatic_threshold',
-                            priority: 'medium',
-                          });
-                          setShowActionForm(true);
-                          setError(null);
-                        }}
-                      >
-                        + Nova medida
-                      </button>
-                    )}
                   </div>
                 </div>
-                {actions.filter((action) => action.assessmentId === selected.id).length === 0 ? (
-                  <p className="risk-actions-empty">Nenhuma medida vinculada. {selected.status !== 'evaluated' ? 'Conclua a avaliação técnica para habilitar o plano de ação.' : 'Crie uma medida com responsável, prazo e verificação de eficácia.'}</p>
-                ) : <div className="risk-linked-actions">{actions.filter((action) => action.assessmentId === selected.id).map((action) => (
+                <div className="risk-linked-actions">{detailActions.map((action) => (
                   <article className="risk-linked-action" key={action.id}>
                     <div>
                       <strong>{action.title}</strong>
@@ -1112,8 +1256,8 @@ export const RiskAssessmentView: React.FC<RiskAssessmentViewProps> = ({
                     {action.status === 'implemented' && dateKey(action.reviewDate) > new Date().toLocaleDateString('sv-SE') && <p className="risk-action-wait">Revisão prevista para {formatDate(action.reviewDate)}.</p>}
                     {reviewActionId === action.id && !isViewer && <div className="risk-evidence-form"><label className="form-label" htmlFor={`review-${action.id}`}>Resultado observado na revisão <span className="required">*</span></label><textarea id={`review-${action.id}`} className="form-textarea" rows={2} value={reviewNotes} onChange={(e) => setReviewNotes(e.target.value)} placeholder="Compare os resultados com o critério de eficácia definido." /><div className="risk-action-controls"><button type="button" className="btn btn-secondary btn-xs" onClick={() => handleReviewAction(action, 'effective')}>Confirmar eficácia</button><button type="button" className="btn btn-warning btn-xs" onClick={() => handleReviewAction(action, 'ineffective')}>Registrar ineficácia</button></div></div>}
                   </article>
-                ))}</div>}
-              </div>
+                ))}</div>
+              </div>}
 
               {/* Aviso de não-diagnóstico */}
               <div className="detail-row detail-row--full">
@@ -1135,11 +1279,11 @@ export const RiskAssessmentView: React.FC<RiskAssessmentViewProps> = ({
                   className="btn btn-primary"
                   onClick={() => handleEvaluate(selected)}
                   disabled={evaluating}
-                  aria-label="Concluir avaliação — ação humana obrigatória"
+                  aria-label="Aplicar prioridade sugerida pelo sistema"
                 >
                   {evaluating
                     ? <><i className="fa-solid fa-spinner fa-spin mr-2" aria-hidden="true" />Validando…</>
-                    : <><i className="fa-solid fa-circle-check mr-2" aria-hidden="true" />Salvar avaliação</>
+                    : <><i className="fa-solid fa-circle-check mr-2" aria-hidden="true" />Aplicar prioridade sugerida</>
                   }
                 </button>
               )}

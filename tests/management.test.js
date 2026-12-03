@@ -109,7 +109,7 @@ test("jornada de avaliação, ação, evidência, eficácia, equipe e isolamento
       const live = (await call("/surveys", "GET", undefined, cookie)).body.find(
         (row) => row.id === created.body.id,
       );
-      assert.equal(live.result, null);
+      assert.ok(Array.isArray(live.result), 'resultado deve estar disponível após completar todas as respostas');
       assert.equal(live.liveResult, null);
       assert.equal(
         (
@@ -145,9 +145,11 @@ test("jornada de avaliação, ação, evidência, eficácia, equipe e isolamento
     ).body;
     assert.equal(comparison.comparable, true);
     assert.equal(comparison.factors[0].delta, 2);
+    const changedRoster = compareReports({ ...later, audienceFingerprint: "outro" }, baseline);
+    assert.equal(changedRoster.comparable, true, "mesmo grupo permite acompanhar ciclos com mudanças de participantes");
+    assert.equal(changedRoster.comparisonBasis, "same_group_scope");
     assert.equal(
-      compareReports({ ...later, audienceFingerprint: "outro" }, baseline)
-        .comparable,
+      compareReports({ ...later, audienceFingerprint: "outro", audienceScopeFingerprint: "escopo-diferente" }, baseline).comparable,
       false,
     );
     const assessmentInput = {

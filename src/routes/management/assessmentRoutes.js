@@ -50,7 +50,7 @@ module.exports = function createRouter() {
           (action) => action.assessmentId === row.id,
         );
         if (
-          !["evaluated", "controlled"].includes(fields.status) &&
+          !["evaluated", "controlled", "resolved"].includes(fields.status) &&
           linkedActions.length > 0
         ) {
           throw new DomainError(
@@ -76,7 +76,13 @@ module.exports = function createRouter() {
             );
           }
         }
-        return repo.update(row, fields, req.body.version);
+        return repo.update(row, {
+          ...fields,
+          triageLevel: row.triageLevel || null,
+          triageScore: row.triageScore ?? null,
+          triageReason: row.triageReason || null,
+          triageBasis: row.triageBasis || null,
+        }, req.body.version);
       }),
     ),
   );

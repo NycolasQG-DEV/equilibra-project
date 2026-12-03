@@ -531,9 +531,7 @@ function buildCycleReport({
     comparable: false,
     previousId: null,
     previousCycle: null,
-    reason: instrument.interpretationMode === 'descriptive-only'
-      ? 'Comparações não habilitadas para esta versão experimental.'
-      : 'Nenhum ciclo anterior compatível selecionado.',
+    reason: 'Nenhum ciclo anterior compatível selecionado.',
     factors: null
   };
 
@@ -543,12 +541,13 @@ function buildCycleReport({
     published: isPublished,
     instrument: { id: instrument.id, version: instrument.version },
     audienceFingerprint: survey.audienceFingerprint || null,
+    audienceScopeFingerprint: survey.audienceScopeFingerprint || null,
     closedAt: survey.closedAt || survey.endsAt || new Date().toISOString(),
     result: rawAggregate
   };
 
   // Encontra o relatório anterior compatível mais recente
-  if (isPublished && instrument.interpretationMode !== 'descriptive-only' && Array.isArray(previousReports)) {
+  if (isPublished && Array.isArray(previousReports)) {
     const candidates = previousReports
       .filter(r =>
         r.published &&
@@ -561,11 +560,14 @@ function buildCycleReport({
       .sort((a, b) => new Date(b.closedAt) - new Date(a.closedAt));
 
     if (candidates.length > 0) {
-      const prevReport = candidates[0];
-      const compResult = compareReports(currentComparableObj, prevReport);
-      if (compResult.comparable) {
+      const candidateComparisons = candidates.map((report) => ({ report, result: compareReports(currentComparableObj, report) }));
+      const compatibleCandidate = candidateComparisons.find((candidate) => candidate.result.comparable);
+      if (compatibleCandidate) {
+        const prevReport = compatibleCandidate.report;
+        const compResult = compatibleCandidate.result;
         comparison = {
           comparable: true,
+          comparisonBasis: compResult.comparisonBasis,
           previousId: prevReport.id,
           previousCycle: prevReport.cycle,
           reason: null,
@@ -577,7 +579,9 @@ function buildCycleReport({
               average: f.average,
               previous: f.previous,
               delta: f.delta,
-              trend
+              trend: instrument.id === 'hse-indicator-pt' || instrument.interpretationMode !== 'descriptive-only'
+                ? trend
+                : 'sem_direcao_definida'
             };
           })
         };
@@ -594,6 +598,7 @@ function buildCycleReport({
           }
         }
       } else {
+        const { report: prevReport, result: compResult } = candidateComparisons[0];
         comparison = {
           comparable: false,
           previousId: prevReport.id,
@@ -615,7 +620,7 @@ function buildCycleReport({
 
   // Séries históricas por fator para gráficos
   const historicalSeries = {};
-  if (isPublished && instrument.interpretationMode !== 'descriptive-only' && Array.isArray(previousReports)) {
+  if (isPublished && Array.isArray(previousReports)) {
     const compatibleHistory = previousReports
       .filter(r =>
         r.published &&
@@ -731,6 +736,7 @@ function buildCycleReport({
       validationStatus: instrument.validationStatus || (instrument.validated ? 'validado' : 'não validado'),
     },
     audienceFingerprint: survey.audienceFingerprint || null,
+    audienceScopeFingerprint: survey.audienceScopeFingerprint || null,
     methodology: methodologyText,
     methodologyDetails: {
       text: methodologyText,

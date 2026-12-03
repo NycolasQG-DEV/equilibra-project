@@ -236,7 +236,7 @@ const App: React.FC = () => {
     if (!category || !user || !hasEnteredPanel) return;
     let cancelled = false;
     const markViewed = category === 'resultados'
-      ? post('/management/inbox/read', { category }).then(() => post('/management/inbox/read', { category: 'riscos' }))
+      ? post('/management/inbox/read', { category })
       : category === 'pesquisas'
         ? post('/management/inbox/read', { category })
         : Promise.resolve();
@@ -703,7 +703,11 @@ const App: React.FC = () => {
         return (
           <RiskAssessmentView
             selectedRiskId={selectedReportId}
-            pendingSignalCount={notificationCounts.riscos || 0}
+            onSignalsViewed={() => {
+              get<{ counts?: typeof notificationCounts }>('/management/inbox')
+                .then((data) => setNotificationCounts(data?.counts || {}))
+                .catch(() => {});
+            }}
             onNavigateToActions={() => navigateTo('acoes')}
             onNavigateToResults={(reportId) => navigateTo('resultados', reportId)}
             onClearSelection={() => navigateTo('riscos')}

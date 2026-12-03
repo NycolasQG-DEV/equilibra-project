@@ -31,12 +31,12 @@ function validateAssessment(input, report) {
     throw new DomainError("Fator não pertence ao resultado.");
   const status = oneOf(
     input.status || "investigating",
-    ["investigating", "evaluated", "controlled", "dismissed"],
+    ["investigating", "evaluated", "controlled", "dismissed", "resolved"],
     "Estado",
   );
   const context = text(input.context),
     decision = text(input.decision);
-  if (status !== "investigating" && (!context || !decision))
+  if (!['investigating', 'resolved'].includes(status) && (!context || !decision))
     throw new DomainError(
       "Registre contexto e decisão para concluir a avaliação.",
     );
@@ -80,6 +80,8 @@ function validateAssessment(input, report) {
     hazard: text(input.hazard, 300) || null,
     consequence: text(input.consequence, 300) || null,
     recommendedAction: text(input.recommendedAction, 1000) || null,
+    recommendedActionTitle: text(input.recommendedActionTitle, 120) || null,
+    recommendedActionDescription: text(input.recommendedActionDescription, 700) || null,
   };
 }
 const ACTION_STATES = [
@@ -99,7 +101,7 @@ const TRANSITIONS = {
   cancelled: ["cancelled"],
 };
 function validateAction(input, assessment, previous) {
-  if (assessment?.status !== "evaluated")
+  if (!['evaluated', 'resolved'].includes(assessment?.status))
     throw new DomainError(
       "Conclua a avaliação do achado antes de planejar a ação.",
     );

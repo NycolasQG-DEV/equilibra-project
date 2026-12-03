@@ -1,7 +1,7 @@
 const crypto = require("node:crypto");
 const storage = require("../config/equilibraStorage");
 const repo = require("../repositories/managementRepository");
-const { closeExpiredSurveys, openScheduledSurveys } = require("./surveyLifecycle");
+const { closeExpiredSurveys, closeCompletedSurveys, openScheduledSurveys } = require("./surveyLifecycle");
 function nextMonth(date, months) {
   return require("../domain/dates")
     .addMonths(`${date}T12:00:00Z`, months)
@@ -10,6 +10,15 @@ function nextMonth(date, months) {
 }
 async function tick() {
   closeExpiredSurveys();
+  closeCompletedSurveys();
+  const closedAccountIds = new Set(
+    storage.read("surveys")
+      .filter((survey) => survey.status === "closed")
+      .map((survey) => survey.accountId),
+  );
+  for (const accountId of closedAccountIds) {
+    require("./reportLifecycleService").ensureReports(accountId);
+  }
   openScheduledSurveys();
   const notifications = require('./notificationService');
   notifications.recoverStuckNotifications();
@@ -59,4 +68,7 @@ async function tick() {
   }
   await notifications.dispatchQueuedNotifications();
 }
-module.exports = { tick, nextMonth };
+function tickScheduledSurveys() {
+  return openScheduledSurveys();
+}
+module.exports = { tick, tickScheduledSurveys, nextMonth };

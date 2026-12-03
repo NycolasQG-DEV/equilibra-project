@@ -3,6 +3,7 @@ const { read, write, writeMany } = require('../config/equilibraStorage');
 const { surveyInstrument } = require('../domain/instruments');
 const { createRateLimiter } = require('../config/rateLimiter');
 const { id, hash, fail } = require('./shared/authContext');
+const { closeCompletedSurveys } = require('../services/surveyLifecycle');
 
 const router = express.Router();
 
@@ -79,6 +80,9 @@ router.get(['/respond/:token', '/responder/:token'], (req, res) => {
 router.post(['/respond/:token', '/responder/:token'], perTokenLimiter, (req, res) => {
   const { survey, invitation } = findSurveyByParam(req.params.token);
   if (!survey) return fail(res, 404, 'Convite não encontrado.');
+  if (survey.status === 'closed' && survey.closedReason === 'all_responses_received') {
+    return fail(res, 409, 'Esta pesquisa já atingiu a quantidade limite de respostas para este grupo.');
+  }
   if (survey.status !== 'open' || new Date(survey.endsAt).getTime() <= Date.now()) {
     return fail(res, 410, 'Pesquisa encerrada.');
   }
@@ -138,6 +142,15 @@ router.post(['/respond/:token', '/responder/:token'], perTokenLimiter, (req, res
     writeMany({ responses, invitations });
   } else {
     write('responses', responses);
+  }
+  const completion = closeCompletedSurveys(survey.accountId);
+  if (completion.closedIds.includes(survey.id)) {
+    try {
+      require('./shared/surveyHelpers').ensureReports(survey.accountId);
+    } catch (error) {
+      // Keep the participant's successful submission; scheduler retries report creation.
+      console.error('[CYCLE-AUTOMATION] Relatório será recuperado pelo agendador:', error.message);
+    }
   }
   res.cookie(`answered_${survey.id}`, '1', {
     maxAge: 90 * 86400000,

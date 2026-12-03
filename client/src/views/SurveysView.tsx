@@ -25,6 +25,56 @@ const cleanSurveyTitle = (title: string, cycle?: string) => {
   return cleaned || title;
 };
 
+type DestructiveSurveyAction = 'delete' | 'cancel';
+
+interface SurveyDestructiveDialogProps {
+  survey: Survey;
+  action: DestructiveSurveyAction;
+  secondsLeft: number;
+  progress: number;
+  onDismiss: () => void;
+  onConfirm: () => void;
+}
+
+const SurveyDestructiveDialog: React.FC<SurveyDestructiveDialogProps> = ({ survey, action, secondsLeft, progress, onDismiss, onConfirm }) => {
+  const cancelling = action === 'cancel';
+  return (
+    <div className="dialog-overlay" role="dialog" aria-modal="true" aria-labelledby="survey-destructive-title">
+      <div className="dialog-box max-w-md">
+        <div className="dialog-header">
+          <h2 id="survey-destructive-title" className="dialog-title color-danger">
+            <i className="fa-solid fa-triangle-exclamation mr-2" aria-hidden="true" />
+            {cancelling ? 'Cancelar coleta definitivamente' : 'Excluir pesquisa permanentemente'}
+          </h2>
+        </div>
+        <div className="dialog-body">
+          {cancelling ? (
+            <p className="mb-4">A coleta <strong>{survey.title}</strong> e seus dados vinculados — respostas, resultado, riscos e medidas — serão removidos. Esta ação não poderá ser desfeita.</p>
+          ) : (
+            <p className="mb-4">Você está prestes a excluir <strong>{survey.title}</strong>. Esta ação não poderá ser desfeita.</p>
+          )}
+          <div className="card bg-surface-subtle p-3 mb-4 rounded-md">
+            <div className="flex items-center justify-between text-xs mb-2">
+              <span>Aguarde para confirmar:</span>
+              <strong className="badge badge-neutral">{secondsLeft}s</strong>
+            </div>
+            <div className="delete-survey-progress" role="progressbar" aria-label="Tempo restante para confirmar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+              <div className="delete-survey-progress-bar" style={{ width: `${progress}%` }} />
+            </div>
+          </div>
+        </div>
+        <div className="dialog-footer">
+          <button type="button" className="btn btn-secondary" onClick={onDismiss}>Voltar</button>
+          <button type="button" className="btn btn-danger" disabled={secondsLeft > 0} onClick={onConfirm}>
+            <i className={`fa-solid ${cancelling ? 'fa-ban' : 'fa-trash-can'}`} aria-hidden="true" />
+            {cancelling ? 'Cancelar e remover' : 'Confirmar exclusão'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const SurveysView: React.FC<SurveysViewProps> = ({
   surveys,
   isLoading = false,
@@ -41,6 +91,7 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
   const [filter, setFilter] = useState<'all' | 'open' | 'closed' | 'draft'>('all');
   const [search, setSearch] = useState('');
   const [surveyToDelete, setSurveyToDelete] = useState<Survey | null>(null);
+  const [destructiveAction, setDestructiveAction] = useState<DestructiveSurveyAction>('delete');
   const [deleteSecondsLeft, setDeleteSecondsLeft] = useState(4);
   const [deleteProgress, setDeleteProgress] = useState(0);
 
@@ -49,22 +100,37 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
   const [detailActionBusy, setDetailActionBusy] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailFeedback, setDetailFeedback] = useState<string | null>(null);
-  const [earlyCloseWarning, setEarlyCloseWarning] = useState<{ message: string; effect: string } | null>(null);
+  const [clockNow, setClockNow] = useState(Date.now());
   const [participation, setParticipation] = useState<{
     invited?: number;
     answered?: number;
     rate?: number;
     link?: string;
+    canCloseEarly?: boolean;
+    closeEarlyReason?: string | null;
   } | null>(null);
 
   const selectedSurvey = selectedSurveyId
     ? surveys.find((s) => s.id === selectedSurveyId) || null
     : null;
+  const nextDevCycle = selectedSurvey
+    ? surveys.find((survey) => survey.devParentSurveyId === selectedSurvey.id && survey.status !== 'closed') || null
+    : null;
+  const isDevCycleScheduled = Boolean(selectedSurvey?.status === 'draft' && selectedSurvey.devCycleSimulation && selectedSurvey.startsAt);
+
+  useEffect(() => {
+    if (!isDevCycleScheduled) return;
+    const clock = window.setInterval(() => setClockNow(Date.now()), 1000);
+    const refresh = window.setInterval(() => { void onSurveysChanged?.(); }, 5000);
+    return () => {
+      window.clearInterval(clock);
+      window.clearInterval(refresh);
+    };
+  }, [isDevCycleScheduled, selectedSurvey?.id, onSurveysChanged]);
 
   useEffect(() => {
     setDetailError(null);
     setDetailFeedback(null);
-    setEarlyCloseWarning(null);
     setParticipation(null);
     if (!selectedSurvey || selectedSurvey.status !== 'open') return;
     setDetailLoading(true);
@@ -77,6 +143,8 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
             answered: total.responded ?? data.answered ?? selectedSurvey.responseCount ?? 0,
             rate: total.rate ?? data.rate ?? 0,
             link: data.link,
+            canCloseEarly: data.canCloseEarly,
+            closeEarlyReason: data.closeEarlyReason || null,
           });
         }
       })
@@ -111,25 +179,36 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
     }
   };
 
-  const handleCloseCollection = async (survey: Survey, confirmEarlyClose = false) => {
+  const handleCloseCollection = async (survey: Survey, advanceCycle = false) => {
     try {
       setDetailActionBusy(true);
       setDetailError(null);
-      setEarlyCloseWarning(null);
-      const result = await post<any>(`/surveys/${survey.id}/close`, { confirmEarlyClose });
-      setDetailFeedback(result?.result?.length
-        ? 'Coleta encerrada. Resultados coletivos publicados.'
-        : 'Coleta encerrada. Os resultados foram protegidos pelas regras de privacidade.');
+      const result = await post<any>(advanceCycle
+        ? `/surveys/${survey.id}/dev/advance-cycle`
+        : `/surveys/${survey.id}/close`, {});
+      setDetailFeedback(advanceCycle
+        ? `Ciclo encerrado. O próximo começa em 1 minuto${result?.reportId ? ' e o resultado já foi processado.' : '.'}`
+        : result?.result?.length
+          ? 'Coleta encerrada. Resultados coletivos publicados.'
+          : 'Coleta encerrada. Os resultados foram protegidos pelas regras de privacidade.');
       if (onSurveysChanged) await onSurveysChanged();
+      if (advanceCycle && result?.next?.id) onOpenSurvey(result.next.id);
     } catch (err: any) {
-      if (err?.status === 409 && err?.data?.requiresConfirmation) {
-        setEarlyCloseWarning({ message: err.data.message, effect: err.data.effect });
-      } else {
-        setDetailError(err?.message || 'Não foi possível encerrar a coleta.');
-      }
+      setDetailError(err?.message || 'Não foi possível encerrar a coleta.');
     } finally {
       setDetailActionBusy(false);
     }
+  };
+
+  const openDestructiveDialog = (survey: Survey, action: DestructiveSurveyAction) => {
+    setDestructiveAction(action);
+    setSurveyToDelete(survey);
+  };
+
+  const confirmDestructiveAction = () => {
+    if (!surveyToDelete) return;
+    onDeleteSurvey(surveyToDelete.id);
+    setSurveyToDelete(null);
   };
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -177,7 +256,7 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
     }, 50);
 
     return () => clearInterval(interval);
-  }, [surveyToDelete]);
+  }, [surveyToDelete, destructiveAction]);
 
   if (isLoading) {
     return (
@@ -209,6 +288,8 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
     const rate = participation?.rate !== undefined
       ? Math.round(participation.rate * 100)
       : invited > 0 ? Math.round((answered / invited) * 100) : 0;
+    const canCloseEarly = participation?.canCloseEarly ?? selectedSurvey.canCloseEarly ?? false;
+    const closeEarlyReason = participation?.closeEarlyReason || selectedSurvey.closeEarlyReason || `Disponível ao atingir 70% de participação (${Math.ceil(invited * (selectedSurvey.participationTarget || 0.7))} respostas).`;
 
     return (
       <div className="p-6 max-w-4xl mx-auto space-y-6">
@@ -231,7 +312,7 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
               </p>
             </div>
             <span className={`badge ${selectedSurvey.status === 'open' ? 'badge-success' : selectedSurvey.status === 'closed' ? 'badge-neutral' : 'badge-warning'}`}>
-              {selectedSurvey.status === 'open' ? 'Coleta Ativa' : selectedSurvey.status === 'closed' ? 'Encerrada' : 'Rascunho'}
+              {selectedSurvey.status === 'open' ? 'Coleta Ativa' : selectedSurvey.status === 'closed' ? 'Encerrada' : selectedSurvey.devCycleSimulation ? 'Agendada' : 'Rascunho'}
             </span>
           </div>
         </div>
@@ -248,29 +329,25 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
             <span>{detailFeedback}</span>
           </div>
         )}
-        {earlyCloseWarning && (
-          <div className="alert alert-warning p-4 space-y-2" role="alert" aria-labelledby="early-close-title">
-            <strong id="early-close-title" className="block">A meta de participação ainda não foi atingida.</strong>
-            <p className="text-xs m-0">{earlyCloseWarning.message}</p>
-            <p className="text-xs m-0">{earlyCloseWarning.effect}</p>
-            <div className="flex flex-wrap justify-end gap-2 pt-1">
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEarlyCloseWarning(null)}>
-                Continuar coleta
-              </button>
-              <button
-                type="button"
-                className="btn btn-warning btn-sm"
-                disabled={detailActionBusy}
-                onClick={() => handleCloseCollection(selectedSurvey, true)}
-              >
-                Encerrar mesmo assim
-              </button>
+        {isDevCycleScheduled && (
+          <div className="rounded-xl border border-primary/20 bg-primary-subtle/30 p-4" role="status" aria-live="polite">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <span className="badge badge-primary text-[10px]">PRÓXIMO CICLO</span>
+                <h2 className="text-sm font-semibold color-text-primary mt-2 mb-1">A coleta começa automaticamente</h2>
+                <p className="text-xs color-text-secondary m-0">Mesmo instrumento e grupo do ciclo anterior.</p>
+              </div>
+              <strong className="text-lg font-semibold text-primary tabular-nums">
+                {(() => {
+                  const seconds = Math.max(0, Math.ceil((new Date(selectedSurvey!.startsAt!).getTime() - clockNow) / 1000));
+                  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+                })()}
+              </strong>
             </div>
           </div>
         )}
-
         <div className="card p-6 bg-surface border border-border space-y-5" data-tour="survey-actions-area">
-          {selectedSurvey.status === 'draft' && (
+          {selectedSurvey.status === 'draft' && !isDevCycleScheduled && (
             <>
               <div>
                 <h2 className="text-sm font-semibold color-text-primary m-0">Pronta para iniciar</h2>
@@ -303,22 +380,48 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
                 </p>
               </div>
             ) : (
-              <SurveyDistributionPanel
-                survey={selectedSurvey}
-                invited={invited}
-                answered={answered}
-                rate={rate}
-                detailLoading={detailLoading}
-                detailActionBusy={detailActionBusy}
-                onDispatchEmail={() => handleDispatchEmail(selectedSurvey)}
-                onCloseCollection={() => handleCloseCollection(selectedSurvey)}
-                onFeedback={(msg) => {
-                  setDetailError(null);
-                  setDetailFeedback(msg);
-                  setTimeout(() => setDetailFeedback((prev) => (prev === msg ? null : prev)), 3000);
-                }}
-                onError={(msg) => setDetailError(msg)}
-              />
+              <>
+                <SurveyDistributionPanel
+                  survey={selectedSurvey}
+                  invited={invited}
+                  answered={answered}
+                  rate={rate}
+                  detailLoading={detailLoading}
+                  detailActionBusy={detailActionBusy}
+                  canCloseEarly={canCloseEarly}
+                  closeEarlyReason={closeEarlyReason}
+                  onDispatchEmail={() => handleDispatchEmail(selectedSurvey)}
+                  onFeedback={(msg) => {
+                    setDetailError(null);
+                    setDetailFeedback(msg);
+                    setTimeout(() => setDetailFeedback((prev) => (prev === msg ? null : prev)), 3000);
+                  }}
+                  onError={(msg) => setDetailError(msg)}
+                />
+                <div className="survey-closure-actions">
+                  <div>
+                    <strong>Encerrar esta coleta</strong>
+                    <p>{canCloseEarly ? 'A meta de 70% foi atingida e a amostra pode ser publicada com segurança.' : closeEarlyReason}</p>
+                  </div>
+                  <div className="survey-closure-buttons">
+                    <button type="button" className="btn btn-primary btn-sm" disabled={!canCloseEarly || detailActionBusy} onClick={() => handleCloseCollection(selectedSurvey)}>
+                      <i className="fa-solid fa-flag-checkered mr-1.5" aria-hidden="true" />Antecipar fim da coleta
+                    </button>
+                    <button type="button" className="btn btn-ghost btn-sm color-danger" disabled={detailActionBusy} onClick={() => openDestructiveDialog(selectedSurvey, 'cancel')}>
+                      <i className="fa-solid fa-ban mr-1.5" aria-hidden="true" />Cancelar coleta
+                    </button>
+                  </div>
+                </div>
+                {import.meta.env.DEV && !isViewer && (
+                  <div className="rounded-xl border border-dashed border-primary/30 bg-surface-subtle p-4 space-y-2">
+                    <div className="flex items-center gap-2"><span className="badge badge-neutral text-[10px]">DEV</span><strong className="text-xs color-text-primary">Avanço de ciclo</strong></div>
+                    <p className="text-xs color-text-secondary m-0">Encerra esta coleta, processa o resultado e agenda outra igual para começar em 1 minuto.</p>
+                    <button type="button" className="btn btn-secondary btn-sm" disabled={detailActionBusy} onClick={() => handleCloseCollection(selectedSurvey, true)}>
+                      <i className="fa-solid fa-forward-step mr-1.5" aria-hidden="true" />Encerrar e agendar próximo ciclo
+                    </button>
+                  </div>
+                )}
+              </>
             )
           )}
 
@@ -337,9 +440,25 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
               >
                 <i className="fa-solid fa-chart-column mr-1.5" aria-hidden="true" /> Ver Diagnóstico →
               </button>
+              {import.meta.env.DEV && !isViewer && !nextDevCycle && (
+                <button type="button" className="btn btn-secondary btn-sm" disabled={detailActionBusy} onClick={() => handleCloseCollection(selectedSurvey, true)}>
+                  <i className="fa-solid fa-forward-step mr-1.5" aria-hidden="true" />Próximo ciclo em 1 min
+                </button>
+              )}
+              {import.meta.env.DEV && nextDevCycle && (
+                <p className="text-xs color-text-secondary m-0">Próximo ciclo agendado para {new Date(nextDevCycle.startsAt || '').toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}.</p>
+              )}
+            </div>
+          )}
+          {selectedSurvey.status === 'draft' && !isViewer && (
+            <div className="flex justify-end border-t border-border pt-3">
+              <button type="button" className="btn btn-ghost btn-sm color-danger" disabled={detailActionBusy} onClick={() => openDestructiveDialog(selectedSurvey, 'cancel')}>
+                <i className="fa-solid fa-ban mr-1.5" aria-hidden="true" />Cancelar coleta
+              </button>
             </div>
           )}
         </div>
+        {surveyToDelete && <SurveyDestructiveDialog survey={surveyToDelete} action={destructiveAction} secondsLeft={deleteSecondsLeft} progress={deleteProgress} onDismiss={() => setSurveyToDelete(null)} onConfirm={confirmDestructiveAction} />}
       </div>
     );
   }
@@ -427,7 +546,7 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
                   <span className={`badge ${survey.status === 'open' ? 'badge-success' : survey.status === 'closed' ? 'badge-neutral' : 'badge-warning'}`}>
                     {survey.status === 'open' && 'Coleta Ativa'}
                     {survey.status === 'closed' && 'Encerrada'}
-                    {survey.status === 'draft' && 'Agendada / Rascunho'}
+                    {survey.status === 'draft' && (survey.devCycleSimulation ? 'Inicia em breve' : 'Agendada / Rascunho')}
                   </span>
                   <span className="text-xs color-text-muted flex items-center gap-1">
                     <i className="fa-solid fa-globe color-primary" aria-hidden="true" />
@@ -472,16 +591,22 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
                     <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" /> Acompanhar
                   </button>
                 ) : (
-                  <button type="button" className="btn btn-primary btn-sm flex-1" onClick={() => onOpenSurvey(survey.id)}>
-                    <i className="fa-solid fa-play" aria-hidden="true" /> {isViewer ? 'Visualizar' : 'Iniciar Coleta'}
-                  </button>
+                  survey.devCycleSimulation ? (
+                    <button type="button" className="btn btn-secondary btn-sm flex-1" onClick={() => onOpenSurvey(survey.id)}>
+                      <i className="fa-regular fa-clock" aria-hidden="true" /> Aguardando início automático
+                    </button>
+                  ) : (
+                    <button type="button" className="btn btn-primary btn-sm flex-1" onClick={() => onOpenSurvey(survey.id)}>
+                      <i className="fa-solid fa-play" aria-hidden="true" /> {isViewer ? 'Visualizar' : 'Iniciar Coleta'}
+                    </button>
+                  )
                 )}
 
                 {!isViewer && (
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm color-danger"
-                    onClick={() => setSurveyToDelete(survey)}
+                    onClick={() => openDestructiveDialog(survey, 'delete')}
                     title="Excluir Pesquisa"
                   >
                     <i className="fa-solid fa-trash-can" aria-hidden="true" />
@@ -493,57 +618,7 @@ export const SurveysView: React.FC<SurveysViewProps> = ({
         </div>
       )}
 
-      {/* Modal de Exclusão com Progress Bar */}
-      {surveyToDelete && (
-        <div className="dialog-overlay" role="dialog" aria-modal="true">
-          <div className="dialog-box max-w-md">
-            <div className="dialog-header">
-              <h2 className="dialog-title color-danger">
-                <i className="fa-solid fa-triangle-exclamation mr-2" aria-hidden="true" />
-                Excluir Pesquisa Permanentemente
-              </h2>
-            </div>
-            <div className="dialog-body">
-              <p className="mb-4">
-                Você está prestes a excluir <strong>{surveyToDelete.title}</strong>. Esta ação não poderá ser desfeita.
-              </p>
-
-              <div className="card bg-surface-subtle p-3 mb-4 rounded-md">
-                <div className="flex items-center justify-between text-xs mb-2">
-                  <span>Aguarde para confirmar:</span>
-                  <strong className="badge badge-neutral">{deleteSecondsLeft}s</strong>
-                </div>
-                <div className="delete-survey-progress" role="progressbar" aria-label="Tempo restante para confirmar exclusão" aria-valuemin={0} aria-valuemax={100} aria-valuenow={deleteProgress}>
-                  <div
-                    className="delete-survey-progress-bar"
-                    style={{ width: `${deleteProgress}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-            <div className="dialog-footer">
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setSurveyToDelete(null)}
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                className="btn btn-danger"
-                disabled={deleteSecondsLeft > 0}
-                onClick={() => {
-                  onDeleteSurvey(surveyToDelete.id);
-                  setSurveyToDelete(null);
-                }}
-              >
-                <i className="fa-solid fa-trash-can" aria-hidden="true" /> Confirmar Exclusão
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {surveyToDelete && <SurveyDestructiveDialog survey={surveyToDelete} action={destructiveAction} secondsLeft={deleteSecondsLeft} progress={deleteProgress} onDismiss={() => setSurveyToDelete(null)} onConfirm={confirmDestructiveAction} />}
     </div>
   );
 };

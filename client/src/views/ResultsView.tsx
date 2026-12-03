@@ -38,6 +38,20 @@ interface ReportItem {
   };
   methodologyDetails?: { interpretationMode?: string };
   factors?: FactorMetric[];
+  comparison?: {
+    comparable: boolean;
+    comparisonBasis?: 'same_invited_people' | 'same_group_scope';
+    previousCycle?: string | null;
+    reason?: string | null;
+    factors?: Array<{
+      key: string;
+      label: string;
+      average: number;
+      previous: number;
+      delta: number;
+      trend?: 'melhorou' | 'piorou' | 'estavel' | 'sem_direcao_definida';
+    }> | null;
+  };
   groupBreakdown?: Array<{
     groupId: string;
     groupName: string;
@@ -67,6 +81,7 @@ interface ReportItem {
 interface RecommendationDecision {
   choice: 'adopt' | 'adjust' | 'dismiss';
   actionText?: string | null;
+  actionDescription?: string | null;
   reason?: string | null;
   reasonNote?: string;
   assessmentId?: string | null;
@@ -80,7 +95,10 @@ interface AutomatedRecommendation {
   basis: string;
   reason: string;
   suggestedAction: string;
-  contextMethod?: 'ai' | 'rules' | 'base';
+  summary?: string;
+  actionTitle?: string;
+  actionDescription?: string;
+  contextMethod?: 'ai' | 'ai-general' | 'rules' | 'base';
   contextNote?: string | null;
   decision: RecommendationDecision | null;
   assessmentId: string | null;
@@ -170,10 +188,10 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
       setError(null);
       setRecommendationBusy(recommendation.factorKey);
       const body = choice === 'adjust'
-        ? { choice, actionText: editedAction, recommendationContext: recommendation.reason }
+        ? { choice, actionText: editedAction, actionTitle: editedAction, actionDescription: recommendation.actionDescription, recommendationContext: recommendation.summary || recommendation.reason }
         : choice === 'dismiss'
           ? { choice, reason: discardReason, reasonNote: discardNote }
-          : { choice, actionText: recommendation.suggestedAction, recommendationContext: recommendation.reason };
+          : { choice, actionText: recommendation.actionTitle || recommendation.suggestedAction, actionTitle: recommendation.actionTitle || recommendation.suggestedAction, actionDescription: recommendation.actionDescription, recommendationContext: recommendation.summary || recommendation.reason };
       const result = await post<{ decision: RecommendationDecision; assessment?: { id: string } | null }>(
         `/management/recommendations/${encodeURIComponent(selectedReport.id)}/${encodeURIComponent(recommendation.factorKey)}/decision`,
         body,
@@ -215,6 +233,14 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
     || selectedReport.instrument?.scoring?.type === 'hse-subscales-v1'
     || selectedReport.instrument?.id === 'hse-indicator-pt'
   ));
+  const comparisonFactors = selectedReport?.comparison?.factors || [];
+  const comparisonCounts = comparisonFactors.reduce((counts, factor) => {
+    const trend = factor.trend || (Math.abs(factor.delta) <= 0.1 ? 'estavel' : factor.delta > 0 ? 'melhorou' : 'piorou');
+    if (trend === 'melhorou') counts.improved += 1;
+    else if (trend === 'piorou') counts.worsened += 1;
+    else if (trend === 'estavel') counts.stable += 1;
+    return counts;
+  }, { improved: 0, worsened: 0, stable: 0 });
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
@@ -353,6 +379,60 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                 </div>
               </div>
 
+              <section className="card p-5 bg-surface border border-border cycle-evolution-card" aria-labelledby="cycle-evolution-title">
+                <div className="cycle-evolution-heading">
+                  <div>
+                    <h3 id="cycle-evolution-title" className="section-title mb-1 flex items-center gap-2">
+                      <i className="fa-solid fa-arrow-trend-up text-primary" aria-hidden="true" />
+                      Evolução do ciclo
+                    </h3>
+                    <p className="text-xs color-text-secondary m-0">
+                      {selectedReport.comparison?.comparable
+                        ? `Comparado a ${selectedReport.comparison.previousCycle || 'um ciclo anterior compatível'}`
+                        : 'A comparação aparece quando houver ciclo anterior compatível.'}
+                    </p>
+                  </div>
+                  {selectedReport.comparison?.comparable && (
+                    <span className="badge badge-neutral cycle-evolution-basis">
+                      {selectedReport.comparison.comparisonBasis === 'same_group_scope' ? 'Mesmo grupo' : 'Mesmo público convidado'}
+                    </span>
+                  )}
+                </div>
+
+                {selectedReport.comparison?.comparable ? (
+                  <>
+                    <div className="cycle-evolution-summary" aria-label="Resumo das variações">
+                      <div className="cycle-evolution-stat cycle-evolution-stat--better"><strong>{comparisonCounts.improved}</strong><span>Melhoraram</span></div>
+                      <div className="cycle-evolution-stat cycle-evolution-stat--worse"><strong>{comparisonCounts.worsened}</strong><span>Pioraram</span></div>
+                      <div className="cycle-evolution-stat"><strong>{comparisonCounts.stable}</strong><span>Sem mudança</span></div>
+                    </div>
+                    <div className="cycle-evolution-list">
+                      {comparisonFactors.map((factor) => {
+                        const trend = factor.trend || (Math.abs(factor.delta) <= 0.1 ? 'estavel' : factor.delta > 0 ? 'melhorou' : 'piorou');
+                        const label = trend === 'melhorou' ? 'Melhorou' : trend === 'piorou' ? 'Piorou' : trend === 'estavel' ? 'Sem mudança' : 'Variação';
+                        const tone = trend === 'melhorou' ? 'better' : trend === 'piorou' ? 'worse' : 'neutral';
+                        return (
+                          <div key={factor.key} className="cycle-evolution-row">
+                            <span className="cycle-evolution-factor">{factor.label}</span>
+                            <span className="cycle-evolution-values">{factor.previous.toFixed(2)} <i className="fa-solid fa-arrow-right" aria-hidden="true" /> {factor.average.toFixed(2)}</span>
+                            <span className={`cycle-evolution-change cycle-evolution-change--${tone}`}>{label} · {factor.delta > 0 ? '+' : ''}{factor.delta.toFixed(2)}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <p className="text-[11px] color-text-muted mt-3 mb-0">
+                      {descriptiveOnly
+                        ? 'Variação descritiva das médias. Não classifica risco nem comprova efeito de uma medida.'
+                        : 'Variação coletiva observada. A comparação não prova que uma medida causou a mudança.'}
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-sm color-text-secondary mt-4 mb-0">
+                    {selectedReport.comparison?.reason || 'Ainda não há ciclos comparáveis para este resultado.'}
+                  </p>
+                )}
+              </section>
+
               {/* Fatores Avaliados & Escores Médios */}
               <div className="card p-5 bg-surface border border-border">
                 <h3 className="section-title mb-3 flex items-center gap-2">
@@ -421,7 +501,8 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                       const isDiscarded = decision?.choice === 'dismiss';
                       const isAdopted = decision?.choice === 'adopt' || decision?.choice === 'adjust';
                       const isAlreadyInAssessment = Boolean(recommendation.assessmentId) && !decision;
-                      const finalAction = decision?.actionText || recommendation.suggestedAction;
+                      const finalAction = decision?.actionText || recommendation.actionTitle || recommendation.suggestedAction;
+                      const finalDescription = decision?.actionDescription || recommendation.actionDescription || finalAction;
                       const reasons: Record<string, string> = {
                         already_addressed: 'Já foi tratada',
                         not_applicable: 'Não se aplica a este grupo',
@@ -432,14 +513,13 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                       return (
                         <article key={recommendation.factorKey} className="cycle-recommendation">
                           <div className="cycle-recommendation-heading">
-                            <div><strong>{recommendation.factorLabel}</strong><span>Média {recommendation.score.toFixed(2)}</span></div>
+                            <div><strong>{recommendation.factorLabel}</strong></div>
                             <span className={`badge ${isDiscarded ? 'badge-neutral' : isAdopted || isAlreadyInAssessment ? 'badge-success' : 'badge-primary'}`}>
                               {isDiscarded ? 'Descartada' : isAdopted ? 'Encaminhada' : isAlreadyInAssessment ? 'Em avaliação' : 'Sugestão'}
                             </span>
                           </div>
-                          <p className="cycle-recommendation-reason">{recommendation.reason}</p>
-                          {!isDiscarded && <div className="cycle-recommendation-action"><span>Medida sugerida</span><p>{finalAction}</p></div>}
-                          <small className="cycle-recommendation-basis">{recommendation.basis}{recommendation.contextNote ? ` · ${recommendation.contextNote}` : ''}</small>
+                          {!isDiscarded && <div className="cycle-recommendation-action"><span>Próximo passo</span><strong>{finalAction}</strong><p>{finalDescription}</p></div>}
+                          <details className="cycle-recommendation-method"><summary>Como chegamos a esta sugestão</summary><p>{recommendation.summary || recommendation.reason}</p><small>{recommendation.basis}{recommendation.contextNote ? ` · ${recommendation.contextNote}` : ''}</small></details>
                           {isDiscarded && <p className="cycle-recommendation-discard">Motivo: {reasons[decision?.reason || ''] || 'Descartada pela equipe'}.</p>}
                           {(isAdopted || isAlreadyInAssessment) && recommendation.assessmentId && (
                             <button type="button" className="btn btn-secondary btn-xs mt-2" onClick={() => onOpenRisk?.(recommendation.assessmentId || undefined)}>
@@ -467,7 +547,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({
                               ) : (
                                 <div className="flex gap-2 flex-wrap">
                                   <button type="button" className="btn btn-primary btn-xs" disabled={recommendationBusy === recommendation.factorKey} onClick={() => void decideRecommendation(recommendation, 'adopt')}>Adotar sugestão</button>
-                                  <button type="button" className="btn btn-secondary btn-xs" onClick={() => { setEditingRecommendation(recommendation.factorKey); setEditedAction(recommendation.suggestedAction); }}>Ajustar</button>
+                                  <button type="button" className="btn btn-secondary btn-xs" onClick={() => { setEditingRecommendation(recommendation.factorKey); setEditedAction(recommendation.actionTitle || recommendation.suggestedAction); }}>Ajustar</button>
                                   <button type="button" className="btn btn-ghost btn-xs" onClick={() => { setDiscardingRecommendation(recommendation.factorKey); setDiscardReason(''); setDiscardNote(''); }}>Descartar</button>
                                 </div>
                               )}

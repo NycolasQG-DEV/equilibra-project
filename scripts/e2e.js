@@ -134,7 +134,7 @@ async function runE2E() {
 
     // Passo 5: Exportar links individuais de convite
     console.log('[5/10] Obtendo links individuais pseudonimizados...');
-    const linksCsvRes = await api(`/surveys/${createdSurvey.id}/invitation-links/export`, { raw: true });
+    const linksCsvRes = await api(`/surveys/${createdSurvey.id}/invitation-links/export?format=csv`, { raw: true });
     const csvContent = await linksCsvRes.text();
     if (!csvContent.includes('/responder/')) {
       throw new Error('CSV de convites não contém links de resposta');
