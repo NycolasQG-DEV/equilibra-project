@@ -63,6 +63,16 @@ export const RespondView: React.FC<RespondViewProps> = ({
 
   const cardRef = useRef<HTMLDivElement>(null);
   const optionsRef = useRef<HTMLDivElement>(null);
+  const stepTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearPendingAdvance = () => {
+    if (stepTimerRef.current) {
+      clearTimeout(stepTimerRef.current);
+      stepTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => clearPendingAdvance(), []);
 
   const anime = (window as any).anime;
 
@@ -194,9 +204,10 @@ export const RespondView: React.FC<RespondViewProps> = ({
   }, [currentStep, mode]);
 
   const handleSelectOption = (questionId: string, score: number) => {
+    clearPendingAdvance();
+    const nextStep = currentStep + 1;
     setSelectedScore(score);
-    const updated = { ...answers, [questionId]: score };
-    setAnswers(updated);
+    setAnswers((prev) => ({ ...prev, [questionId]: score }));
 
     if (anime && optionsRef.current) {
       const activeBtn = optionsRef.current.querySelector(`[data-score="${score}"]`);
@@ -210,9 +221,10 @@ export const RespondView: React.FC<RespondViewProps> = ({
       }
     }
 
-    setTimeout(() => {
+    stepTimerRef.current = setTimeout(() => {
+      stepTimerRef.current = null;
       setSelectedScore(null);
-      setCurrentStep((prev) => prev + 1);
+      setCurrentStep(nextStep);
     }, 320);
   };
 
@@ -484,7 +496,11 @@ export const RespondView: React.FC<RespondViewProps> = ({
         <button
           type="button"
           className="btn btn-secondary btn-sm"
-          onClick={() => setCurrentStep((prev) => Math.max(0, prev - 1))}
+          onClick={() => {
+            clearPendingAdvance();
+            setSelectedScore(null);
+            setCurrentStep((prev) => Math.max(0, prev - 1));
+          }}
           disabled={currentStep === 0}
         >
           <i className="fa-solid fa-chevron-left mr-1" aria-hidden="true" /> Anterior
@@ -498,7 +514,11 @@ export const RespondView: React.FC<RespondViewProps> = ({
         <button
           type="button"
           className="btn btn-secondary btn-sm"
-          onClick={() => setCurrentStep((prev) => prev + 1)}
+          onClick={() => {
+            clearPendingAdvance();
+            setSelectedScore(null);
+            setCurrentStep((prev) => prev + 1);
+          }}
           disabled={!answers[currentQuestion.id]}
         >
           Próxima <i className="fa-solid fa-chevron-right ml-1" aria-hidden="true" />

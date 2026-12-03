@@ -17,7 +17,8 @@
     "db:migrate": "node scripts/run-migrations.js",
     "e2e": "node scripts/e2e.js",
     "qa": "node scripts/qa-server.js",
-    "recover": "node scripts/recovery.js"
+    "recover": "node scripts/recovery.js",
+    "seed:sim": "node scripts/seedSimulatedAccount.js"
   },
   "engines": {
     "node": ">=20.12"
